@@ -1,3 +1,15 @@
+  async ajouter(choix, prenom, jeton) {
+    if (DEMO) return demo.ajouter(choix, prenom);
+    const r = await fetch(API + '/ajouter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ k: K, titre: choix.titre, artiste: choix.artiste,
+                             uri: choix.uri, pochette: choix.pochette,
+                             prenom, jeton }),
+    });
+    return r.json();
+  },
+
 <!doctype html>
 <html lang="fr">
 <head>
@@ -456,13 +468,14 @@ function echapper(s) {
    il appuie sur Envoyer, et l'agent traite.
    ★ Pas de token ici : un lien t.me est public par nature et n'en contient
    aucun. C'est le seul canal qui marche sans rien exposer. */
-const BOT = 'Agent_spotify_dams_bot';
-function lienTelegram(ambiance, prenom) {
-  const t = `Je suis ${prenom}. Je voudrais : ${ambiance}`;
-  return 'https://t.me/' + BOT + '?text=' + encodeURIComponent(t);
-}
 
 const DEMO = false;
+
+/* ★★★★★ L'ADRESSE DU SERVICE — le seul endroit a changer si elle bouge.
+   C'est le petit serveur HTTP du profil agent-spotify, expose par Traefik.
+   La page l'appelle directement : les invites restent SUR la page, aucun
+   renvoi vers une autre application. */
+const API = 'https://hermes-agent-cow0.srv787760.hstgr.cloud/soiree';
 
 /* ── le mode demonstration ────────────────────────────────────────────────
    ★ Du contenu plausible, avec de vraies pochettes, pour que le rendu soit
@@ -549,27 +562,12 @@ const APPEL = {
   //   (2 a 4 s), pas instantane. C'est le prix de ne rien exposer.
   async propositions(ambiance, prenom, jeton) {
     if (DEMO) return demo.propositions(ambiance);
-    try {
-      const r = await fetch('demandes/' + encodeURIComponent(jeton) + '.json?t=' + Date.now(),
-                            { cache: 'no-store' });
-      if (r.ok) {
-        const d = await r.json();
-        // ★ le fichier contient la demande ET sa reponse, s'il y en a une
-        if (d.ambiance === ambiance && d.propositions && d.propositions.length) {
-          return { ok: true, resultats: d.propositions, source: 'agent' };
-        }
-      }
-    } catch (e) { /* pas encore de reponse */ }
-
-    // ★ ON NE PEUT PAS envoyer sur Telegram depuis la page sans le token,
-    //   et le token ne doit JAMAIS etre dans une page publique.
-    //
-    //   Donc : on ouvre Telegram avec la demande pre-remplie. Un clic,
-    //   et l'invite parle directement a l'agent, qui a le token, lui.
-    return { ok: false,
-             ouvrirTelegram: true,
-             erreur: "Passe par Telegram : un clic, et l'agent te répond.",
-             lien: lienTelegram(ambiance, prenom) };
+    const r = await fetch(API + '/propositions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ k: K, ambiance, prenom, jeton }),
+    });
+    return r.json();
   },
 
   async ajouter(choix, prenom, jeton) {
@@ -591,7 +589,8 @@ const APPEL = {
   async etat() {
     if (DEMO) return demo.etat();
     try {
-      const r = await fetch('etat.json?t=' + Date.now(), { cache: 'no-store' });
+      const r = await fetch(API + '/etat?k=' + encodeURIComponent(K) + '&t=' + Date.now(),
+                            { cache: 'no-store' });
       if (!r.ok) return { ok: false, erreur: 'etat indisponible' };
       return await r.json();
     } catch (e) {
@@ -719,14 +718,7 @@ async function proposer() {
 
   try {
     const d = await APPEL.propositions(ambiance, prenom, memoire.jeton());
-    if (d && d.ouvrirTelegram) {
-      // on ouvre Telegram avec la demande pre-remplie
-      window.open(d.lien, '_blank');
-      dire(d.erreur, 'info');
-      $('bloc-prop').hidden = true;
-    } else {
-      peindrePropositions(d);
-    }
+    peindrePropositions(d);
   } catch (e) {
     dire('Impossible de joindre la file. Réessaie dans un instant.', 'err');
     $('bloc-prop').hidden = true;
