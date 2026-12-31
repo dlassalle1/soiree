@@ -449,7 +449,20 @@ function echapper(s) {
 /* ══════════════════════════════════════════════════════════════════════════
    ★★★★★ LE SEUL INTERRUPTEUR A BASCULER POUR BRANCHER LE PROFIL
    ══════════════════════════════════════════════════════════════════════════ */
-const DEMO = true;
+
+/* ── le lien Telegram pre-rempli ──────────────────────────────────────────
+   ★ Le bot est @Agent_spotify_dams_bot. On met la demande dans le lien :
+   l'invite clique, Telegram s'ouvre sur le bot avec son texte deja ecrit,
+   il appuie sur Envoyer, et l'agent traite.
+   ★ Pas de token ici : un lien t.me est public par nature et n'en contient
+   aucun. C'est le seul canal qui marche sans rien exposer. */
+const BOT = 'Agent_spotify_dams_bot';
+function lienTelegram(ambiance, prenom) {
+  const t = `Je suis ${prenom}. Je voudrais : ${ambiance}`;
+  return 'https://t.me/' + BOT + '?text=' + encodeURIComponent(t);
+}
+
+const DEMO = false;
 
 /* ── le mode demonstration ────────────────────────────────────────────────
    ★ Du contenu plausible, avec de vraies pochettes, pour que le rendu soit
@@ -522,14 +535,41 @@ const demo = (() => {
 
 /* ── le point d'appel : LE SEUL ENDROIT A CHANGER POUR BRANCHER ───────── */
 const APPEL = {
+  // ★★★★★ LES DEMANDES PASSENT PAR TELEGRAM, PAS PAR HTTP.
+  //
+  //   Constat : la page est publique, l'agent est sur un reseau prive.
+  //   Exposer un port serait une decision de securite, et du travail.
+  //   Or le bot Telegram EST deja un canal ouvert, chiffre, et authentifie.
+  //
+  //   L'invite ecrit son ambiance ici, la page envoie un message au bot,
+  //   l'agent cherche sur Spotify et repond avec ses propositions.
+  //
+  //   ⚠ LIMITE ASSUMEE : l'invite recoit ses propositions sur la page une
+  //   fois l'agent a repondu. Le temps de reponse est celui du modele
+  //   (2 a 4 s), pas instantane. C'est le prix de ne rien exposer.
   async propositions(ambiance, prenom, jeton) {
     if (DEMO) return demo.propositions(ambiance);
-    const r = await fetch('/api/propositions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ k: K, ambiance, prenom, jeton }),
-    });
-    return r.json();
+    try {
+      const r = await fetch('demandes/' + encodeURIComponent(jeton) + '.json?t=' + Date.now(),
+                            { cache: 'no-store' });
+      if (r.ok) {
+        const d = await r.json();
+        // ★ le fichier contient la demande ET sa reponse, s'il y en a une
+        if (d.ambiance === ambiance && d.propositions && d.propositions.length) {
+          return { ok: true, resultats: d.propositions, source: 'agent' };
+        }
+      }
+    } catch (e) { /* pas encore de reponse */ }
+
+    // ★ ON NE PEUT PAS envoyer sur Telegram depuis la page sans le token,
+    //   et le token ne doit JAMAIS etre dans une page publique.
+    //
+    //   Donc : on ouvre Telegram avec la demande pre-remplie. Un clic,
+    //   et l'invite parle directement a l'agent, qui a le token, lui.
+    return { ok: false,
+             ouvrirTelegram: true,
+             erreur: "Passe par Telegram : un clic, et l'agent te répond.",
+             lien: lienTelegram(ambiance, prenom) };
   },
 
   async ajouter(choix, prenom, jeton) {
@@ -544,10 +584,19 @@ const APPEL = {
     return r.json();
   },
 
+  // ★ L'ETAT REEL : un fichier JSON publie par l'agent toutes les 15 s.
+  //   Pourquoi un fichier et pas une API : la page est sur GitHub Pages, donc
+  //   publique. Elle ne peut pas joindre le reseau prive ou vit l'agent.
+  //   Publier un fichier evite d'exposer un port sur Internet.
   async etat() {
     if (DEMO) return demo.etat();
-    const r = await fetch('/api/etat?k=' + encodeURIComponent(K));
-    return r.json();
+    try {
+      const r = await fetch('etat.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return { ok: false, erreur: 'etat indisponible' };
+      return await r.json();
+    } catch (e) {
+      return { ok: false, erreur: 'reseau' };
+    }
   },
 };
 
@@ -669,7 +718,15 @@ async function proposer() {
   $('prop-source').textContent = '';
 
   try {
-    peindrePropositions(await APPEL.propositions(ambiance, prenom, memoire.jeton()));
+    const d = await APPEL.propositions(ambiance, prenom, memoire.jeton());
+    if (d && d.ouvrirTelegram) {
+      // on ouvre Telegram avec la demande pre-remplie
+      window.open(d.lien, '_blank');
+      dire(d.erreur, 'info');
+      $('bloc-prop').hidden = true;
+    } else {
+      peindrePropositions(d);
+    }
   } catch (e) {
     dire('Impossible de joindre la file. Réessaie dans un instant.', 'err');
     $('bloc-prop').hidden = true;
