@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soirée — autorisation</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin:0; min-height:100dvh; display:grid; place-items:center;
+    background:#0d0d12; color:#f2f2f7;
+    font:15px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding:20px; box-sizing:border-box;
+  }
+  main { max-width:44rem; width:100%; }
+  h1 { font:600 1.1rem/1.3 system-ui, sans-serif; margin:0 0 1rem; }
+  #code {
+    background:#15151e; border:1px solid #262633; border-radius:10px;
+    padding:14px; word-break:break-all; white-space:pre-wrap;
+    font-size:.8125rem; color:#9fe8b0; min-height:3rem;
+  }
+  p { font-size:.8125rem; color:#8a8a9c; }
+  .err { color:#ff8a8a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Autorisation Spotify</h1>
+  <div id="code">Lecture de l'URL…</div>
+  <p>Cette page ne sert qu'une seule fois, au moment d'autoriser l'agent.
+  Le code affiché ci-dessus est échangé contre un jeton, puis cette page
+  n'est plus jamais utilisée.</p>
+</main>
+<script>
+(() => {
+  const p = new URLSearchParams(location.search || location.hash.slice(1));
+  const code = p.get('code');
+  const err  = p.get('error');
+  const box  = document.getElementById('code');
+  if (err) {
+    box.className = 'err';
+    box.textContent = 'Refusé : ' + err + (p.get('error_description') ? '\n' + p.get('error_description') : '');
+    return;
+  }
+  if (!code) {
+    box.textContent = 'Aucun code dans l\'URL.\n\nOuvre cette page depuis le lien d\'autorisation, pas directement.';
+    return;
+  }
+  box.textContent = code;
+  // Le code est aussi dans l'URL : on peut le récupérer par copier-coller.
+})();
+</script>
+</body>
+</html>
