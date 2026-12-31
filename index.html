@@ -229,6 +229,14 @@ RESET_PLACEHOLDER
 
   .choix { display: flex; flex-direction: column; gap: 9px; }
 
+  /* ★ ce que l'agent a compris : discret, mais lisible. Il permet de
+     reformuler quand le resultat surprend. */
+  .compris {
+    font-size: .75rem; line-height: 1.5; color: var(--texte-3);
+    padding: 0 2px 2px;
+  }
+  .compris b { color: var(--texte-2); font-weight: 500; }
+
   .choix button {
     display: flex; align-items: center; gap: 13px;
     width: 100%; padding: 10px 13px 10px 10px;
@@ -392,6 +400,7 @@ RESET_PLACEHOLDER
       <span id="prop-source"></span>
     </div>
     <div class="choix" id="choix"></div>
+    <div class="compris" id="compris"></div>
   </section>
 
   <!-- ═══ la file des invités ═══ -->
@@ -720,6 +729,15 @@ function peindrePropositions(d) {
   }
 
   $('prop-titre').textContent = res.length === 1 ? 'Une proposition' : 'Choisis';
+
+  // ★ ce que le profil a compris de la phrase : permet de reformuler
+  const c = $('compris');
+  const interp = d.interpretation || [];
+  if (interp.length) {
+    c.innerHTML = '<b>J\'ai compris :</b> ' + interp.map(echapper).join(' · ');
+  } else {
+    c.textContent = '';
+  }
 
   res.forEach((t, i) => {
     const b = document.createElement('button');
