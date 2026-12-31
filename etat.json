@@ -1,17 +1,13 @@
 {
  "ok": true,
- "ts": 1798709300,
+ "ts": 1798711404,
  "en_cours": {
-  "titre": "Test de publication",
-  "artiste": "Hermes",
-  "pochette": "",
-  "joue": true
+  "titre": "In Acid 1 - Original Mix",
+  "artiste": "69DB, Jack Acid, Spiral Tribe",
+  "pochette": "https://i.scdn.co/image/ab67616d0000b273d96322ef683698864df29480",
+  "joue": false,
+  "progression_ms": 0,
+  "duree_ms": 369019
  },
- "file": [
-  {
-   "titre": "Birds of a Feather",
-   "artiste": "Billie Eilish",
-   "personne": "Cindy"
-  }
- ]
+ "file": []
 }
