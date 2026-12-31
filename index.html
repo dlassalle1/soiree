@@ -845,7 +845,10 @@ async function rafraichir() {
   });
 
   rafraichir();
-  setInterval(rafraichir, 5000);
+  // ★ 12 s au lieu de 5 : une chanson dure 3 minutes, rafraichir plus vite
+  //   n'apporte rien et multiplie les appels Spotify (source des 429).
+  //   Avec le cache de 8 s cote service, l'affichage reste fluide.
+  setInterval(rafraichir, 12000);
 })();
 </script>
 </body>
