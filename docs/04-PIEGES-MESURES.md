@@ -571,3 +571,84 @@ C'est le seul chemin de recherche qui survit au blocage.
 **★ La leçon** — un préchauffage est un investissement de quota. Sur un tier
 bas, il faut le faire **une fois**, pas à chaque répétition, et **jamais**
 juste avant l'événement qu'il doit servir.
+
+
+---
+
+## ㉕ Le web remplace `/search` quand le quota est mort
+
+**L'idée de Damien**, verbatim : « si c'est une histoire de quota on peut pas
+faire autrement en allant chercher sur le web et trouver la musique que l'on
+veut et la mettre directement sans faire de recherche sur Spotify ».
+
+**Elle est juste, et mesurée.**
+
+### La chaîne
+
+```
+① le PROFIL agent-spotify fait un web_search  site:open.spotify.com <mots>
+② on extrait les IDs des URLs rendues          (/track/<id>, /artist/<id>)
+③ /tracks/{id}  ->  200 pendant le blocage     (vérifié)
+④ on ne garde que les titres du bon ARTISTE
+```
+
+À aucun moment `/search` n'est appelé. **Coût quota : zéro.**
+
+### ★ Qui fait quoi, et pourquoi ce détour par le profil
+
+Le service HTTP tourne en processus autonome : **il n'a aucun outil Hermes**,
+donc pas de `web_search`. Tous les moteurs interrogés en direct depuis ce
+serveur échouent — mesuré :
+
+| Source | Résultat |
+|---|---|
+| `html.duckduckgo.com` | **202** (anti-bot), 0 résultat |
+| `lite.duckduckgo.com` | **202**, 0 résultat |
+| `bing.com/search` | 200, mais 0 lien Spotify (rend « TikTok », « ti.com ») |
+| `bing.com/search?format=rss` | 200, **ignore `site:`**, rend TikTok et ti.com |
+| `startpage.com` | 200, 0 résultat |
+| `open.spotify.com/search/<q>` | 200, page construite en JavaScript, **0 ID** |
+
+Le PROFIL a `web_search` (API). Mesuré : **8,6 s, 5 URLs Spotify** pour
+« Dominique Barret Ti Fleur Fanée ». C'est la seule voie qui fonctionne.
+
+### ★ Le piège : le web rend des REPRISES
+
+Recherche « site:open.spotify.com Ti Fleur Fanée » → 4 URLs, **aucune** de
+Dominique Barret :
+
+```
+/track/65iOxwVAAEvfzmjfFeWyM8 -> David Niksen, Zam-Zam
+/track/7kaJ9XPphAsnLld04ukAYE -> James Saint-Pierre
+/artist/0uS6A23uXSvKMenFUEk5ve -> Dominique Barret   (le bon !)
+```
+
+Google indexe les covers. **D'où l'étape ④ : filtrer par artiste.** Un titre
+dont l'artiste ne contient pas le nom cherché est écarté ; si le filtre ne
+laisse rien, on garde tout (mieux vaut 5 versions que rien).
+
+### Résultats mesurés, demandes réelles du 31/12
+
+| Demande | Avant | Après (web) | Durée |
+|---|---|---|---|
+| ma vache a grossi | 429 | **Ma Vache A Grossi — Les VRP** | 10,2 s |
+| dominique barret | 429 | **Tourner la page — Dominique Barret** | 9,3 s |
+| guts | 429 | **And the living is easy! — Guts** | 12,2 s |
+| chanson à boire | 429 | **Chanson à boire — Tri Yann** | 14,5 s |
+| ti fleur fanée | 429 | 3 reprises (filtre sans artiste) | 17,6 s |
+| années 70 qui claque | 429 | 3 titres | 15,1 s |
+
+**6/6 là où tout échouait.** Latence 9-18 s au lieu de 0,3 s — mais une réponse
+en 15 s vaut mieux qu'un « quota dépassé ».
+
+### L'ordre des chemins, définitif
+
+1. **lien Spotify** collé → `/tracks/{id}`, 0,4 s, zéro quota
+2. **nom d'artiste** → `artist:"..."`, 0,5 s, 1 appel
+3. **ambiance en cache** → 0,3 s, zéro appel
+4. **ambiance jamais vue + quota mort** → le profil va sur le web, 10-18 s
+
+Le web n'intervient **qu'en dernier recours** : dès que le quota revient, le
+chemin ③ reprend et tout redevient instantané.
+
+**Fichier** — `scripts/recherche_web_spotify.py`.
