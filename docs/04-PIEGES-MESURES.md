@@ -286,6 +286,124 @@ contourne.
 
 ---
 
+## ⑰ Une boucle de fond meurt avec la session
+
+**Symptôme :** Damien voyait ses demandes dans la file, et **rien ne jouait**.
+`ps aux | grep cycle_soiree` rendait **0**.
+
+**Cause :** la boucle avait été lancée en tâche de fond depuis une session
+Hermes. Ces processus sont tués à la fin de la session, ou après un délai.
+
+★★★★★ **Un processus de fond lancé pour un test n'est PAS un mécanisme de
+production.**
+
+**Parade :** un **cron Hermes** (`* * * * *`, mode `no-agent`). Le cron ne
+descend pas sous la minute, donc le script fait **quatre cycles de 15 s** puis
+rend la main — latence maximale 15 s.
+
+★★★★★ **Vérifier avec `Dispatch: on time` et `Execution: completed`**, jamais en
+supposant que « lancé » veut dire « tourne ».
+
+---
+
+## ⑱ Une demande sautée ne doit pas être perdue (et un zap ne supprime pas)
+
+**Symptôme :** Damien zappait une chanson → la demande de l'invité disparaissait
+→ la playlist reprenait (`Léa` à la place).
+
+**Cause :** un zap consomme la position 1 de la file Spotify. La demande était
+poussée, donc perdue. Et l'ancien garde attendait 90 s avant de réagir.
+
+**Décision, après l'exigence explicite « il faut que ça réceptionne la totalité
+de ce que les gens envoient, autrement ils vont être déçus » :**
+
+★★★★★ **On ne regarde QUE ce qui joue, jamais la file Spotify.**
+
+```
+si ce qui joue est une de nos demandes      -> on attend
+sinon, et s'il y a des demandes en attente  -> on pousse la première
+```
+
+Pas de délai, pas d'essais, pas d'abandon. **Une demande sautée revient
+simplement.** Conséquence assumée : **zapper ne supprime pas une demande** ; pour
+la retirer, il faut la modération (Telegram).
+
+---
+
+## ⑲ Un titre invalide bloquait toute la soirée
+
+**Symptôme :** `400 Invalid track uri` à chaque cycle, sur la même entrée. La
+file ne passait **jamais** à la suivante.
+
+**Cause :** un titre retiré du catalogue, ou une URI mal formée. Le code
+retentait indéfiniment.
+
+**Parade :** un `400` ou un `404` sur un titre est **définitif**. La demande est
+marquée `invalide`, et on passe à la suivante. Mesuré : `INVALIDE` écartée,
+`VALIDE` poussée au cycle suivant.
+
+★★★★★ **Une donnée morte ne doit jamais bloquer les vivantes.**
+
+---
+
+## ⑳ Le cache des analyses vivait dans le mauvais processus
+
+**Symptôme :** le préchauffage annonçait `62/62 phrases analysées`, et le
+service répondait encore en 1,2 s au lieu de 20 ms.
+
+**Cause :** le cache était un dictionnaire **en mémoire**. Le préchauffage
+remplissait **sa** mémoire, le service lisait **la sienne**. Deux processus,
+deux caches. **Le préchauffage ne servait à rien.**
+
+**Parade :** cache **sur disque**, un fichier par phrase (nommé par le hachage),
+écriture **atomique** (`.tmp` puis `replace`). Tous les processus partagent le
+même dossier, et il survit à un redémarrage.
+
+**Mesuré après correction :** `22 ms` sur une phrase préchauffée, `1,2 s` sur
+une phrase nouvelle.
+
+---
+
+## ㉑ Un `except: pass` a masqué 50 échecs sur 62
+
+**Symptôme :** `62/62` annoncés, **12 fichiers écrits**.
+
+**Cause :** l'écriture du cache était entourée d'un `except Exception: pass`.
+Un cache qu'on ne peut pas écrire ne doit pas casser la requête — mais il ne
+doit pas non plus **se taire**.
+
+★★★★★ **Un cache qui échoue en silence est pire qu'un cache absent : on croit
+qu'il marche.**
+
+**Parade :** l'erreur est **journalisée sur `stderr`**, et l'écriture est
+atomique. La requête continue de fonctionner.
+
+---
+
+## ㉒ La charge simultanée : ce qui a été mesuré
+
+L'exigence était : « dix personnes en même temps, et il faut que ça réceptionne
+la totalité ». Mesures :
+
+| Test | Résultat |
+|---|---|
+| **10 ajouts simultanés (fichier)** | **10/10, aucune perte** |
+| **30 ajouts simultanés (rafale)** | **30/30, aucune perte** |
+| **10 ajouts via HTTP** | **10/10, 0,18 s de moyenne** |
+| **10 recherches simultanées** | **10/10 avec résultats, mais la dernière à 14 s** |
+| **10 personnes, la même phrase** | **1,9 s au total — un seul appel au modèle** |
+| **phrase déjà en cache** | **22 à 64 ms** |
+
+**La parade au 14 s :** un **verrou par phrase** — cinq personnes qui tapent
+« du funk » en même temps ne déclenchent **qu'un** appel au modèle, les autres
+attendent son résultat.
+
+★★★★★ **Le verrou `fcntl` sur le fichier de file est ce qui garantit « aucune
+perte ».** Sans lui, le dernier écrivain écrase les autres et une demande
+disparaît **silencieusement** — le pire défaut possible sur une file d'attente.
+
+---
+
 ## Le tableau récapitulatif
 
 | # | Piège | Parade |
@@ -306,3 +424,30 @@ contourne.
 | ⑭ | code injecté en tête de HTML | trois assertions après remplacement |
 | ⑮ | le prénom disparaît | pré-remplir, jamais cacher |
 | ⑯ | téléphone Android suspendu | **ordinateur** comme appareil de lecture |
+| ⑰ | une boucle de fond meurt avec la session | **cron**, et vérifier `Dispatch: on time` |
+| ⑱ | un zap supprime une demande | on ne regarde que **ce qui joue** ; elle revient |
+| ⑲ | un titre invalide bloque la file | `400`/`404` = définitif → `invalide`, on passe |
+| ⑳ | le cache vivait dans le mauvais processus | cache **sur disque**, partagé |
+| ㉑ | `except: pass` masque 50 échecs sur 62 | journaliser sur `stderr`, écriture atomique |
+| ㉒ | 10 recherches simultanées → 14 s | **verrou par phrase** : un seul appel modèle |
+
+---
+
+## Ce que la charge simultanée a réellement donné
+
+L'exigence, mot pour mot : *« il faut que ça réceptionne la totalité de ce que
+les gens envoient, autrement ils vont être déçus et ne plus le faire »*.
+
+| Mesure | Résultat |
+|---|---|
+| 10 ajouts simultanés | **10/10** |
+| 30 ajouts en rafale | **30/30** |
+| 10 ajouts via HTTP | **10/10, 0,18 s de moyenne** |
+| 10 personnes, même phrase | **1,9 s au total** |
+| phrase préchauffée | **22 ms** |
+| phrase nouvelle | **1,2 à 1,7 s** |
+
+★★★★★ **Le verrou `fcntl` du fichier de file est la pièce maîtresse.** Sans lui,
+le dernier écrivain écrase les autres et une demande disparaît
+**silencieusement** — le pire défaut possible sur une file d'attente : personne
+ne s'en aperçoit avant que l'invité demande « et ma chanson ? ».
