@@ -529,3 +529,45 @@ appelé du tout.
 
 **Fichier** — `scripts/detecter_artiste.py` (module autonome, testable seul :
 `python3 detecter_artiste.py "Balavoine" "du funk"`).
+
+
+---
+
+## ㉔ Le préchauffage peut brûler le quota de la soirée
+
+**Constaté le 31/12** — `429` avec `reason: "QUOTA_EXCEEDED"` et
+`Retry-After: 69421 s` (19 h 17) sur `/search`, en pleine soirée.
+
+**Mesure** — 159 appels `/search` en 3 h, presque tous du préchauffage
+(125 à H-3, 34 à H-2, 20 à H-4). Le tier **Personal** partage un quota bas
+entre le compte et l'application. Le préchauffage a consommé le quota des
+invités **avant** que les invités arrivent.
+
+**★ Ce qui reste disponible pendant le blocage** — mesuré sur les mêmes
+jetons, au même moment :
+
+| Endpoint | Statut |
+|---|---|
+| `/search` | **429 QUOTA_EXCEEDED** |
+| `/tracks/{id}` | **200** |
+| `/artists/{id}` | **200** |
+| `/me/player` | 200 |
+| `/me/player/queue` | 200 |
+| `/me/playlists` | 200 |
+
+**Conséquence** — un **lien Spotify collé** par un invité
+(`open.spotify.com/track/…`, `spotify:track:…`, ou l'ID seul) ne consomme
+**aucun** quota de recherche : on lit l'ID et on appelle `/tracks/{id}`.
+C'est le seul chemin de recherche qui survit au blocage.
+
+**Parades appliquées**
+
+1. `prechauffer_cache.py` **saute ce qui est déjà en cache** — on demande à
+   `spotify_api.cache_lire(requete)` avant tout appel. Mesure après
+   correction : **60 phrases sur 62 sautées, 2 appels au lieu de 62**.
+2. `lien_spotify.py` résout les liens par `/tracks/{id}` — zéro quota.
+3. La page affiche un message **actionnable** au lieu de « limite de débit ».
+
+**★ La leçon** — un préchauffage est un investissement de quota. Sur un tier
+bas, il faut le faire **une fois**, pas à chaque répétition, et **jamais**
+juste avant l'événement qu'il doit servir.
