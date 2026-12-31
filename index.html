@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#08080c">
+<!-- ★★★★★ PAS DE CACHE. Trois fois de suite, un telephone a teste une ancienne
+     version de cette page : GitHub Pages est mis en cache agressivement par
+     les navigateurs mobiles, et un invite ne sait pas vider un cache.
+     Ces trois lignes rendent la page toujours fraiche. -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>Soirée — ta chanson</title>
 
 <!-- ★ Le secret du QR code est lu AVANT tout rendu : sans lui, on n'affiche
@@ -769,10 +776,11 @@ async function rafraichir() {
 
 /* ── l'amorcage ───────────────────────────────────────────────────────── */
 (function amorcer() {
+  // ★ Le prenom est PREFILL, jamais cache : on doit pouvoir le corriger,
+  //   mettre un surnom, ou changer d'invite sur le meme telephone.
   const m = memoire.lire();
   if (m.prenom) {
     $('prenom').value = m.prenom;
-    $('bloc-prenom').hidden = true;      // ★ deja connu : on ne redemande pas
   }
 
   $('prenom').addEventListener('change', () => {
