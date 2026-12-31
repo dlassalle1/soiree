@@ -1,15 +1,3 @@
-  async ajouter(choix, prenom, jeton) {
-    if (DEMO) return demo.ajouter(choix, prenom);
-    const r = await fetch(API + '/ajouter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ k: K, titre: choix.titre, artiste: choix.artiste,
-                             uri: choix.uri, pochette: choix.pochette,
-                             prenom, jeton }),
-    });
-    return r.json();
-  },
-
 <!doctype html>
 <html lang="fr">
 <head>
@@ -141,6 +129,15 @@
     width: 58px; height: 58px; border-radius: 11px;
     background: #0c0c12; flex: 0 0 auto; object-fit: cover;
     border: 1px solid var(--bord);
+  }
+  /* ★ quand il n'y a pas de pochette, on montre une vignette neutre avec une
+     note : un carre vide donne l'impression que la page est cassee. */
+  .ecoute .pochette.vide {
+    background:
+      radial-gradient(circle at 50% 45%, rgba(124,108,255,.22), transparent 62%),
+      #0c0c12;
+    display: grid; place-items: center;
+    color: var(--texte-3); font-size: 20px;
   }
   .ecoute .infos { min-width: 0; flex: 1; }
   .ecoute .label {
@@ -363,14 +360,14 @@ RESET_PLACEHOLDER
   <!-- ═══ le prénom : demande une seule fois, memorise ensuite ═══ -->
   <div class="champ" id="bloc-prenom">
     <label for="prenom">Ton prénom</label>
-    <input id="prenom" type="text" inputmode="text" autocomplete="given-name"
+    <input id="prenom" type="text" inputmode="text" autocomplete="given-name" spellcheck="false"
            maxlength="24" placeholder="Cindy" enterkeyhint="next">
   </div>
 
   <!-- ═══ la demande ═══ -->
   <div class="champ">
     <label for="ambiance">C'est quoi l'ambiance ?</label>
-    <input id="ambiance" type="text" inputmode="text"
+    <input id="ambiance" type="text" inputmode="text" spellcheck="false" autocorrect="off" autocapitalize="none"
            maxlength="140" placeholder="un truc calme pour danser"
            enterkeyhint="send" autocomplete="off">
   </div>
@@ -548,18 +545,16 @@ const demo = (() => {
 
 /* ── le point d'appel : LE SEUL ENDROIT A CHANGER POUR BRANCHER ───────── */
 const APPEL = {
-  // ★★★★★ LES DEMANDES PASSENT PAR TELEGRAM, PAS PAR HTTP.
+  // ★★★★★ CES TROIS APPELS PARLENT AU PROFIL agent-spotify.
   //
-  //   Constat : la page est publique, l'agent est sur un reseau prive.
-  //   Exposer un port serait une decision de securite, et du travail.
-  //   Or le bot Telegram EST deja un canal ouvert, chiffre, et authentifie.
+  //   La page n'a AUCUNE logique musicale : elle envoie une demande et
+  //   affiche la reponse. Toute l'intelligence est cote profil — c'est ce qui
+  //   permet d'ameliorer la recherche sans retoucher la page.
   //
-  //   L'invite ecrit son ambiance ici, la page envoie un message au bot,
-  //   l'agent cherche sur Spotify et repond avec ses propositions.
-  //
-  //   ⚠ LIMITE ASSUMEE : l'invite recoit ses propositions sur la page une
-  //   fois l'agent a repondu. Le temps de reponse est celui du modele
-  //   (2 a 4 s), pas instantane. C'est le prix de ne rien exposer.
+  //   ★ Le secret `k` est dans l'URL du QR code. Il filtre les indesirables
+  //   sur un depot public ; il ne securise pas. La vraie protection contre
+  //   l'abus est le plafond de demandes par personne et le bouton de
+  //   moderation cote agent.
   async propositions(ambiance, prenom, jeton) {
     if (DEMO) return demo.propositions(ambiance);
     const r = await fetch(API + '/propositions', {
@@ -572,7 +567,7 @@ const APPEL = {
 
   async ajouter(choix, prenom, jeton) {
     if (DEMO) return demo.ajouter(choix, prenom);
-    const r = await fetch('/api/ajouter', {
+    const r = await fetch(API + '/ajouter', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ k: K, titre: choix.titre, artiste: choix.artiste,
@@ -582,10 +577,6 @@ const APPEL = {
     return r.json();
   },
 
-  // ★ L'ETAT REEL : un fichier JSON publie par l'agent toutes les 15 s.
-  //   Pourquoi un fichier et pas une API : la page est sur GitHub Pages, donc
-  //   publique. Elle ne peut pas joindre le reseau prive ou vit l'agent.
-  //   Publier un fichier evite d'exposer un port sur Internet.
   async etat() {
     if (DEMO) return demo.etat();
     try {
@@ -608,8 +599,24 @@ function peindreEtat(d) {
     $('ec-titre').textContent = e.titre;
     $('ec-artiste').textContent = e.artiste || '';
     const img = $('ec-pochette');
-    if (e.pochette) { img.src = e.pochette; img.style.visibility = 'visible'; }
-    else { img.style.visibility = 'hidden'; }
+    if (e.pochette) {
+      // une erreur de chargement ne doit pas laisser un carre casse
+      img.onerror = () => { img.removeAttribute('src'); img.classList.add('vide');
+                            img.replaceWith(Object.assign(document.createElement('div'),
+                              {className: 'pochette vide', textContent: '♪'})); };
+      img.src = e.pochette;
+      img.style.visibility = 'visible';
+    } else {
+      // pas de pochette : une vignette neutre plutot qu'un trou
+      img.removeAttribute('src');
+      img.style.visibility = 'hidden';
+      const parent = img.parentElement;
+      if (!parent.querySelector('.pochette.vide')) {
+        const d = document.createElement('div');
+        d.className = 'pochette vide'; d.textContent = '♪';
+        img.after(d);
+      }
+    }
     $('ec-eq').classList.toggle('pause', !e.joue);
   }
 
