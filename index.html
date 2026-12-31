@@ -613,10 +613,16 @@ function peindreEtat(d) {
 
   f.slice(0, 8).forEach((x, i) => {
     const li = document.createElement('li');
+    // ★ une demande deja poussee vers Spotify est « en lecture » :
+    //   sans cette mention, l'invite croit que sa demande a disparu.
+    const enLecture = x.etat === 'poussee';
+    const marque = enLecture
+      ? '<span style="color:var(--accent);font-size:.7rem">▶ en lecture</span>'
+      : `<span class="par">${echapper(x.par || x.personne || '')}</span>`;
     li.innerHTML =
       `<span class="pos">${i + 1}</span>` +
       `<span class="qui"><b>${echapper(x.titre)}</b> · ${echapper(x.artiste)}</span>` +
-      `<span class="par">${echapper(x.par || x.personne || '')}</span>`;
+      (enLecture ? marque : `<span class="par">${echapper(x.personne || '')}</span>`);
     ol.appendChild(li);
   });
 
