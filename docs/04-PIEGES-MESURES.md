@@ -451,3 +451,81 @@ les gens envoient, autrement ils vont être déçus et ne plus le faire »*.
 le dernier écrivain écrase les autres et une demande disparaît
 **silencieusement** — le pire défaut possible sur une file d'attente : personne
 ne s'en aperçoit avant que l'invité demande « et ma chanson ? ».
+
+
+---
+
+## ㉓ Un nom d'artiste n'est PAS une ambiance
+
+**Constaté le 31/12** — Damien tape « Balavoine » dans la page. Réponse :
+
+```
+requete : year:1975-1986 "french chanson pop rock"
+résultats : Axel Bauer, Étienne Daho, Serge Gainsbourg, Johnny Hallyday
+```
+
+Tout sauf du Balavoine. « Aya Nakamura » donnait `genre:r-n-b` et aucun titre
+d'elle.
+
+**Cause** — le modèle traduisait un NOM PROPRE comme une époque et un style.
+C'est son comportement naturel : « Balavoine » ne lui dit pas « cherche
+l'artiste Balavoine », il lui dit « évoque les années 80 françaises ». Aucun
+prompt ne corrige ça de façon fiable.
+
+**Parade** — AVANT d'appeler le modèle, on demande à Spotify :
+
+```
+GET /search?q=<saisie>&type=artist&limit=5&market=FR
+```
+
+et on mesure la **ressemblance** entre la saisie et le nom rendu. Au-dessus de
+**0,70**, c'est un nom d'artiste : on construit `artist:"<nom exact>"` et le
+modèle n'est jamais appelé.
+
+**★ Pourquoi la ressemblance et pas la présence d'un résultat**
+
+Spotify rend TOUJOURS quelque chose. Mesuré :
+
+```
+« BlaBlaBlaInexistant » -> Nerod, Inoxtag      (aucun rapport)
+« du funk pour danser » -> Justefunk Funk      (homonymie trompeuse)
+« un truc calme »       -> Saez                (aucun rapport)
+```
+
+Donc « Spotify a trouvé un artiste » ne prouve rien. Seul un score de
+similarité sépare les cas.
+
+**Seuil mesuré sur 11 cas réels**
+
+| Saisie | Artiste rendu | Sim. | Verdict |
+|---|---|---|---|
+| Balavoine | Daniel Balavoine | 0,72 | artiste |
+| Daniel Balavoine | Daniel Balavoine | 1,00 | artiste |
+| Aya Nakamura | Aya Nakamura | 1,00 | artiste |
+| Daft Punk | Daft Punk | 1,00 | artiste |
+| Pink Floyd | Pink Floyd | 1,00 | artiste |
+| ACDC | AC/DC | 0,89 | artiste |
+| Rammstien | Rammstein | 0,89 | artiste (faute corrigée) |
+| — seuil 0,70 — | | | |
+| BlaBlaBlaInexistant | Inoxtag | 0,38 | ambiance |
+| du funk pour danser | Justefunk Funk | 0,36 | ambiance |
+| un truc calme | Saez | 0,24 | ambiance |
+
+Aucun faux positif, aucun faux négatif. Plateau net : artistes > 0,72,
+ambiances < 0,40.
+
+**★ Effet de bord gratuit** — « Rammstien » est corrigé en « Rammstein »,
+« ACDC » en « AC/DC ». C'est la tolérance orthographique demandée dès le
+début, obtenue sans code supplémentaire.
+
+**★ Deuxième piège dans le piège** — le repli « phrase brute » (quand rien
+n'est compris, on envoie la saisie telle quelle en mot-clé) se déclenchait
+AUSSI quand un artiste était trouvé, puisque genre/mots-clés/année étaient
+tous vides. Résultat : `artist:"Daniel Balavoine" Balavoine`. Il faut
+l'exclure explicitement (`not p.get("_artiste")`).
+
+**Gain mesuré** — 4,0 s → 0,55 s sur un nom d'artiste : le modèle n'est plus
+appelé du tout.
+
+**Fichier** — `scripts/detecter_artiste.py` (module autonome, testable seul :
+`python3 detecter_artiste.py "Balavoine" "du funk"`).
