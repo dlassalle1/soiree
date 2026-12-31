@@ -403,19 +403,14 @@ RESET_PLACEHOLDER
     <div class="compris" id="compris"></div>
   </section>
 
-  <!-- ═══ la file des invités ═══ -->
+  <!-- ═══ L'ORDRE DE PASSAGE — une seule liste, numérotée ═══
+       ★★★★★ C'EST CETTE LISTE QUI FAIT FOI.
+       Les demandes des invités d'abord, avec leur prénom, puis la playlist
+       prédéfinie. Le numéro est la place réelle dans l'ordre de passage. -->
   <section class="file">
-    <h2>Demandé par vous</h2>
+    <h2>L'ordre de passage</h2>
     <ol id="file"></ol>
     <div class="vide" id="file-vide">Personne n'a encore rien demandé.</div>
-  </section>
-
-  <!-- ═══ la suite de Spotify ═══
-       ★ Distincte de nos demandes : c'est ce que Spotify enchaîne ensuite.
-       Sans elle, on croit que la soirée s'arrête après trois chansons. -->
-  <section class="file" id="bloc-spotify" hidden>
-    <h2>Ensuite</h2>
-    <ol id="file-spotify"></ol>
   </section>
 
   <footer>
@@ -605,41 +600,47 @@ function peindreEtat(d) {
     $('ec-eq').classList.toggle('pause', !e.joue);
   }
 
-  // nos demandes, dans l'ordre de validation
-  const f = d.file || [];
+  // ══════════════════════════════════════════════════════════════════════
+  //  L'ORDRE DE PASSAGE — une seule liste numerotee
+  //
+  //  ★★★★★ CETTE LISTE FAIT FOI. Damien : « la liste de lecture affichee
+  //  sur la page web c'est la bonne avec les noms des personnes a cote dans
+  //  le bon ordre, et c'est celle-la qui prevaut par-dessus tout ».
+  //
+  //  ① les demandes des invites, numerotees 1, 2, 3..., avec le prenom
+  //  ② puis la suite de la playlist, en gris, sans numero
+  // ══════════════════════════════════════════════════════════════════════
+
+  const demandes = d.file || [];
+  const suite = d.file_spotify || [];
   const ol = $('file');
   ol.innerHTML = '';
-  $('file-vide').hidden = !!f.length;
+  $('file-vide').hidden = (demandes.length + suite.length) > 0;
 
-  f.slice(0, 8).forEach((x, i) => {
+  // ① les demandes — le numero EST la place dans l'ordre de passage
+  demandes.slice(0, 10).forEach((x, i) => {
     const li = document.createElement('li');
-    // ★ une demande deja poussee vers Spotify est « en lecture » :
-    //   sans cette mention, l'invite croit que sa demande a disparu.
     const enLecture = x.etat === 'poussee';
-    const marque = enLecture
-      ? '<span style="color:var(--accent);font-size:.7rem">▶ en lecture</span>'
-      : `<span class="par">${echapper(x.par || x.personne || '')}</span>`;
     li.innerHTML =
       `<span class="pos">${i + 1}</span>` +
       `<span class="qui"><b>${echapper(x.titre)}</b> · ${echapper(x.artiste)}</span>` +
-      (enLecture ? marque : `<span class="par">${echapper(x.personne || '')}</span>`);
+      (enLecture
+        ? '<span class="par" style="color:var(--accent)">▶ en lecture</span>'
+        : `<span class="par">${echapper(x.personne || '')}</span>`);
+    if (enLecture) li.style.background = 'var(--carte-haut)';
     ol.appendChild(li);
   });
 
-  // ★ la suite de Spotify : ce qui enchainera apres nos demandes
-  const fs = d.file_spotify || [];
-  const os = $('file-spotify');
-  os.innerHTML = '';
-  $('bloc-spotify').hidden = !fs.length;
-
-  fs.slice(0, 6).forEach((x, i) => {
+  // ② la playlist — elle ne passe qu'apres les demandes, et seulement s'il
+  //    n'y a personne. En gris, sans numero, pour ne pas confondre.
+  suite.slice(0, 6).forEach((x) => {
     const li = document.createElement('li');
     li.innerHTML =
-      `<span class="pos">${f.length + i + 1}</span>` +
+      `<span class="pos">·</span>` +
       `<span class="qui">${echapper(x.titre)} · ${echapper(x.artiste)}</span>` +
       `<span class="par"></span>`;
-    li.style.opacity = '.62';
-    os.appendChild(li);
+    li.style.opacity = '.45';
+    ol.appendChild(li);
   });
 }
 
