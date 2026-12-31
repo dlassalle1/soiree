@@ -62,11 +62,20 @@ import spotify_api
 #   ~0,3 s : 8 suffit pour trouver la bonne version sans dépasser ~5 s.
 MAX_VERIFS = 8
 
+# * Budget total de la recherche web. Mesure : une demande inedite peut
+#   couter 38 s en essayant 4 variantes — le navigateur abandonne avant.
+#   Au-dela de 22 s, on rend ce qu'on a de meilleur.
+BUDGET_S = 18
+
 MOTIF_TRACK = re.compile(r"open\.spotify\.com/(?:intl-[a-z-]+/)?track/([A-Za-z0-9]{22})")
 MOTIF_ARTISTE = re.compile(r"open\.spotify\.com/(?:intl-[a-z-]+/)?artist/([A-Za-z0-9]{22})")
+MOTIF_ALBUM = re.compile(r"open\.spotify\.com/(?:intl-[a-z-]+/)?album/([A-Za-z0-9]{22})")
 
 # ★ Le profil répond en ~9 s : on lui laisse de la marge.
-DELAI_PROFIL_S = 90
+# * Mesure : web_search peut prendre 25 s. Attendre 90 s bloquait la
+#   reponse HTTP au-dela de ce que le navigateur tolere (il abandonne
+#   et on obtient un BrokenPipeError).
+DELAI_PROFIL_S = 25
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -191,6 +200,108 @@ def _artiste_correspond(artiste_du_titre: str, cherche: str) -> bool:
     return all(mot in a for mot in c.split() if len(mot) > 2)
 
 
+def _depuis_artiste(aid: str, phrase: str, limite: int = 5) -> list:
+    """Titres les plus connus d'un artiste, SANS /search.
+
+    * Mesure du 31/12 : « noir desir » rendait /artist/<id> + 8 albums et
+      AUCUN /track/ — mon code ne savait rien en faire, donc « recherche
+      indisponible » alors que le web avait trouvé le bon artiste.
+
+    /artists/{id}/top-tracks est 403 (scope manquant), mais
+    /artists/{id}/albums (200) puis /albums/{id}/tracks (200) suffisent.
+    """
+    out = []
+    r = spotify_api.appel("/artists/%s/albums" % aid,
+                          params={"limit": 10, "market": "FR",
+                                  "include_groups": "album,single"})
+    if not r.get("ok"):
+        return out
+    albums = ((r.get("donnees") or {}).get("items")) or []
+
+    # ------------------------------------------------------------------
+    #  * QUELS ALBUMS CHOISIR ?
+    #
+    #  Defaut mesure : trier par date decroissante donnait « Live / 2002 »
+    #  pour Noir Desir — cinq titres en concert, pas ce que les gens veulent.
+    #
+    #  * On prefere les ALBUMS STUDIO (pas les compilations ni les live),
+    #    et parmi eux les plus anciens : ce sont les classiques.
+    # ------------------------------------------------------------------
+    def _cle_album(a):
+        nom = (a.get("name") or "").lower()
+        date = a.get("release_date") or "9999"
+        # les live / compilations / remix passent en dernier
+        degrade = any(k in nom for k in ("live", "concert", "best of", "best-of",
+                                         "compilation", "anthology", "remix",
+                                         "inédit", "inedit", "intégrale", "integrale"))
+        # les albums studio d'abord (0), puis le reste (1) ; du plus ancien au plus récent
+        return (1 if degrade else 0, date)
+
+    albums.sort(key=_cle_album)
+
+    for alb in albums[:3]:
+        aid_alb = alb.get("id")
+        if not aid_alb:
+            continue
+        ra = spotify_api.appel("/albums/%s/tracks" % aid_alb,
+                               params={"limit": 10, "market": "FR"})
+        if not ra.get("ok"):
+            continue
+        for t in (((ra.get("donnees") or {}).get("items")) or [])[:10]:
+            if not t.get("id"):
+                continue
+            # * un titre « Live / 2002 » n'est pas ce qu'on veut proposer
+            nom_t = (t.get("name") or "").lower()
+            if any(k in nom_t for k in ("live", "concert", "remix", "instrumental")):
+                continue
+            artistes = ", ".join(x.get("name", "") for x in (t.get("artists") or []))
+            if not artistes:
+                artistes = alb.get("name", "")
+            out.append({
+                "titre": t.get("name", ""),
+                "artiste": artistes,
+                "uri": t.get("uri", "spotify:track:" + t["id"]),
+                "pochette": "",
+                "duree_ms": t.get("duration_ms", 0),
+                "popularite": 0,
+                "source": "web_album",
+            })
+            if len(out) >= 20:
+                return out
+    return out
+
+
+def _depuis_album(aid: str) -> list:
+    """Titres d'un album, sans /search."""
+    out = []
+    r = spotify_api.appel("/albums/%s" % aid, params={"market": "FR"})
+    if not r.get("ok"):
+        return out
+    alb = r.get("donnees") or {}
+    nom = alb.get("name", "")
+    images = alb.get("images") or []
+    pochette = images[-1].get("url", "") if images else ""
+    artistes = ", ".join(x.get("name", "") for x in (alb.get("artists") or []))
+
+    ra = spotify_api.appel("/albums/%s/tracks" % aid,
+                           params={"limit": 10, "market": "FR"})
+    if not ra.get("ok"):
+        return out
+    for t in ((ra.get("donnees") or {}).get("items") or [])[:8]:
+        if not t.get("id"):
+            continue
+        out.append({
+            "titre": t.get("name", ""),
+            "artiste": ", ".join(x.get("name", "") for x in (t.get("artists") or [])) or artistes,
+            "uri": t.get("uri", "spotify:track:" + t["id"]),
+            "pochette": pochette,
+            "duree_ms": t.get("duration_ms", 0),
+            "popularite": 0,
+            "source": "web_album",
+        })
+    return out
+
+
 def _pertinence(x: dict, phrase: str, artiste: str = "") -> int:
     """Note un titre de 0 a 100 selon sa ressemblance avec la demande.
 
@@ -213,23 +324,32 @@ def _pertinence(x: dict, phrase: str, artiste: str = "") -> int:
     note = 0
 
     # --- l'artiste, c'est le signal le plus fiable -------------------------
+    # * Mesure : « noir desir » rendait « Noir Désir » par Vive La Fête —
+    #   une chanson SUR le groupe, pas le groupe. L'artiste doit primer.
     if p and p in a:
-        note += 60
+        note += 100
     elif ar and ar in a:
-        note += 60
+        note += 100
     else:
         for m in p.split():
             if len(m) >= 3 and m in a:
-                note += 40
+                note += 60
                 break
 
     # --- le titre ----------------------------------------------------------
+    # * Un titre homonyme ne prouve RIEN : « VRP » de Simba La Rue,
+    #   « Noir Désir » de Vive La Fête. On le valorise peu.
     if p and p in t:
-        note += 10
+        note += 15
     for m in p.split():
         if len(m) >= 4 and m in t:
             note += 30
             break
+
+    # --- le titre EXACT quand la demande est une chanson -------------------
+    #   « ma vache a grossi » -> le titre exact vaut plus qu'un mot epars
+    if t == p:
+        note += 25
 
     # --- les versions degradees -------------------------------------------
     if any(k in t for k in ("live", "remix", "instrumental", "karaoke",
@@ -354,9 +474,16 @@ def chercher(phrase: str, artiste_voulu: str = "") -> dict:
         urls_vues += len(urls)
         if not urls:
             continue
+        # * le web a pu consommer presque tout le budget : on verifie ce
+        #   qu'on a, mais on ne relance pas une variante de plus.
+        if time.time() - t0 > BUDGET_S:
+            reste_budget = False
+        else:
+            reste_budget = True
 
         ids_track: list[str] = []
         ids_artiste: list[str] = []
+        ids_album: list[str] = []
         for u in urls:
             m = MOTIF_TRACK.search(u)
             if m and m.group(1) not in ids_track:
@@ -364,8 +491,33 @@ def chercher(phrase: str, artiste_voulu: str = "") -> dict:
             m = MOTIF_ARTISTE.search(u)
             if m and m.group(1) not in ids_artiste:
                 ids_artiste.append(m.group(1))
+            m = MOTIF_ALBUM.search(u)
+            if m and m.group(1) not in ids_album:
+                ids_album.append(m.group(1))
+
+        # * Si le web a rendu un ARTISTE et pas de titre (mesure : « noir
+        #   desir » -> /artist/<id> + 8 albums, aucun /track/), on construit
+        #   les titres par /artists/{id}/albums puis /albums/{id}/tracks.
+        #   Ces endpoints repondent 200 pendant le blocage de quota.
+        if not ids_track and ids_artiste:
+            for aid in ids_artiste[:1]:
+                for item in _depuis_artiste(aid, phrase):
+                    if not any(c["uri"] == item["uri"] for c in candidats):
+                        candidats.append(item)
+
+        # * Sinon, un album : /albums/{id}/tracks rend ses titres.
+        if not ids_track and not ids_artiste and ids_album:
+            for aid in ids_album[:3]:
+                for item in _depuis_album(aid):
+                    if not any(c["uri"] == item["uri"] for c in candidats):
+                        candidats.append(item)
 
         for tid in ids_track[:MAX_VERIFS]:
+            # * le budget se verifie AUSSI ici : une seule variante peut
+            #   couter 40 s (web_search lent + 8 verifications). Mesure :
+            #   « la rue kitscho » -> 49,6 s malgre le plafond entre variantes.
+            if time.time() - t0 > BUDGET_S:
+                break
             verifs += 1
             r = spotify_api.appel("/tracks/%s" % tid, params={"market": "FR"})
             if not r.get("ok"):
@@ -390,7 +542,20 @@ def chercher(phrase: str, artiste_voulu: str = "") -> dict:
 
         # * des qu'on a de quoi classer, on s'arrete : inutile d'essayer
         #   toutes les variantes si la premiere a donne du bon
-        if len(candidats) >= 3 and _lot_plausible(candidats, phrase, artiste_voulu):
+        # * On s'arrete des qu'on a 2 candidats bien notes ET plausibles.
+        #   Avant, il fallait 3 candidats : sur « la rue kitscho » ca lancait
+        #   les 4 variantes (38 s) pour un resultat faux.
+        bons_ici = [c for c in candidats
+                    if _pertinence(c, phrase, artiste_voulu) >= 40]
+        if len(bons_ici) >= 2 and _lot_plausible(candidats, phrase, artiste_voulu):
+            break
+        # * et on respecte le budget global
+        ecoule = time.time() - t0
+        if not reste_budget or ecoule > BUDGET_S:
+            break
+        # * si la premiere variante a deja coute cher ET qu'on a des candidats,
+        #   inutile d'en lancer d'autres : le navigateur va abandonner.
+        if candidats and ecoule > 12:
             break
 
     # ======================================================================

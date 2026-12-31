@@ -723,3 +723,76 @@ leçon de ㉖-b), écriture atomique, 7 jours de validité.
 ★ **La leçon générale** : quand un LLM traduit une demande en paramètres, il
 peut **perdre le sens**. Une recherche par **nom propre** doit transmettre le
 nom. Et un cache clé sur la traduction propage l'erreur indéfiniment.
+
+
+---
+
+## ㉗ Le web rend un ARTISTE ou un ALBUM, pas toujours un titre
+
+**Constaté le 31/12** — « noir desir » → **« recherche indisponible »** alors que
+le profil avait bien trouvé. Vérification de ce qu'il avait rendu :
+
+```
+https://open.spotify.com/artist/4ksCwAPgMi8rkQwwR3nMos
+https://open.spotify.com/album/6OBTSDQHRj7OMAwQ07pPMX
+https://open.spotify.com/album/5qoM7cn62pdthCtkfe5jmg
+https://open.spotify.com/playlist/1nJIIgU0APVyYqvd6jSoON
+… 8 albums, AUCUN /track/
+```
+
+**Mon code ne lisait que `/track/`. Un artiste ou un album = zéro résultat.**
+
+### La parade
+
+| Le web rend | On appelle | Statut pendant le blocage |
+|---|---|---|
+| `/track/<id>` | `/tracks/{id}` | **200** |
+| `/artist/<id>` | `/artists/{id}/albums` puis `/albums/{id}/tracks` | **200** |
+| `/album/<id>` | `/albums/{id}/tracks` | **200** |
+
+`/artists/{id}/top-tracks` est **403** (scope manquant) — inutile d'essayer.
+
+### ★ Deuxième piège : les albums « Live / 2002 »
+
+Premier essai sur Noir Désir : **cinq titres « Live / 2002 »**. Trier les albums
+par date décroissante donne les rééditions live et les compilations.
+
+★ **Correction** : trier avec une clé qui **pousse les live/compilations en
+dernier**, puis du plus ancien au plus récent (les classiques), et **écarter les
+titres dont le nom contient live/concert/remix/instrumental**.
+
+**Résultat mesuré** : `Fin de siècle` · `En route pour la joie` · `Ici Paris` ·
+`L'homme pressé` · `Comme elle vient` — **9,3 s, que du studio.**
+
+### ㉗-b Le `BrokenPipeError` n'était pas une panne
+
+Le service a logué une trace complète à 22:00:22. **Le processus n'avait pas
+planté** (il répondait toujours aux `/etat`). Deux `POST /propositions`
+simultanés, le navigateur a **abandonné** avant la réponse (il attendait depuis
+plus de 30 s), et l'écriture a échoué.
+
+★ **Correction** : `_repondre()` avale `BrokenPipeError` et
+`ConnectionResetError`. **Un invité qui change de page ne doit ni polluer les
+logs ni faire croire à une panne.**
+
+★ **Et la vraie cause du décrochage** : la recherche web pouvait prendre **49 s**
+(4 variantes × ~9 s + 8 vérifications). Budget corrigé :
+- `BUDGET_S = 18`, vérifié **dans** la boucle de vérification, pas seulement
+  entre les variantes (mesure avant : 49,6 s malgré un plafond à 22 s)
+- une seule variante si la première a déjà coûté plus de 12 s
+- `DELAI_PROFIL_S = 25` au lieu de 90
+
+### Bilan de la soirée du 31/12
+
+| Demande | Avant | Après | Temps |
+|---|---|---|---|
+| les vrp | Factor, Bo, Shad | **Le Camp D'Entraînement — Les VRP** | 8,6 s |
+| ti fleur fané | Bourbon Cuivre | **Fleur fanée — LOU KAENA** | 12,7 s |
+| guts man funk | Kurd Maverick | **Man Funk — Guts** | 14,2 s |
+| ma vache a grossi | Sadek | **Ma Vache A Grossi — Les VRP** | 8,1 s |
+| dominique barret | *indisponible* | **Tourner la page — Dominique Barret** | 10,9 s |
+| chanson à boire | Bizet, Saint-Saëns | **Chanson à boire — Tri Yann** | 9,0 s |
+| guts | Twiztid | **And the living is easy! — Guts** | 11,2 s |
+| noir desir | *indisponible* | **Fin de siècle — Noir Désir** | 9,3 s |
+
+**8/8. Les artistes sont tous les bons.** Deuxième passage : 0,5-1,0 s (cache).
