@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "ts": 1798709300,
+ "en_cours": {
+  "titre": "Test de publication",
+  "artiste": "Hermes",
+  "pochette": "",
+  "joue": true
+ },
+ "file": [
+  {
+   "titre": "Birds of a Feather",
+   "artiste": "Billie Eilish",
+   "personne": "Cindy"
+  }
+ ]
+}
