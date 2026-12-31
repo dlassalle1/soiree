@@ -1,13 +1,19 @@
 {
  "ok": true,
- "ts": 1798711404,
+ "ts": 1798712229,
  "en_cours": {
-  "titre": "In Acid 1 - Original Mix",
-  "artiste": "69DB, Jack Acid, Spiral Tribe",
-  "pochette": "https://i.scdn.co/image/ab67616d0000b273d96322ef683698864df29480",
+  "titre": "",
+  "artiste": "",
+  "pochette": "",
   "joue": false,
   "progression_ms": 0,
-  "duree_ms": 369019
+  "duree_ms": 0
  },
- "file": []
+ "file": [
+  {
+   "titre": "Numb",
+   "artiste": "Linkin Park",
+   "personne": "Cindy"
+  }
+ ]
 }
