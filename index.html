@@ -364,6 +364,11 @@ RESET_PLACEHOLDER
   <!-- ═══ le message serveur ═══ -->
   <div class="msg" id="msg" role="status"></div>
 
+  <!-- ═══ le diagnostic : n'apparait qu'en cas d'echec ═══ -->
+  <div id="diag" hidden style="font:11px/1.5 ui-monospace,monospace;color:#8a8a9c;
+       background:#101017;border:1px solid #262633;border-radius:12px;
+       padding:11px 13px;word-break:break-all;white-space:pre-wrap"></div>
+
   <!-- ═══ le prénom : demande une seule fois, memorise ensuite ═══ -->
   <div class="champ" id="bloc-prenom">
     <label for="prenom">Ton prénom</label>
@@ -463,6 +468,15 @@ function dire(texte, type = 'info', dureeMs = 5200) {
   clearTimeout(timerMsg);
   if (dureeMs) timerMsg = setTimeout(() => { m.className = 'msg'; }, dureeMs);
 }
+
+/* ★ Le diagnostic : en cas d'echec reseau, on montre CE QUI s'est passe.
+   Sans ca, « la recherche ne marche pas » est indebogable a distance. */
+function diag(titre, details) {
+  const d = $('diag');
+  d.hidden = false;
+  d.textContent = titre + '\n' + details;
+}
+function cacherDiag() { const d = $('diag'); if (d) d.hidden = true; }
 
 function echapper(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => (
@@ -572,12 +586,30 @@ const APPEL = {
   //   moderation cote agent.
   async propositions(ambiance, prenom, jeton) {
     if (DEMO) return demo.propositions(ambiance);
-    const r = await fetch(API + '/propositions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ k: K, ambiance, prenom, jeton }),
-    });
-    return r.json();
+    const url = API + '/propositions';
+    let r;
+    try {
+      r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ k: K, ambiance, prenom, jeton }),
+      });
+    } catch (e) {
+      // ★ echec AVANT toute reponse : reseau ou CORS
+      diag('Échec réseau / CORS', 'URL : ' + url + '\n' + String(e));
+      throw e;
+    }
+    const brut = await r.text();
+    if (!r.ok) {
+      diag('Le service a répondu ' + r.status,
+           'URL : ' + url + '\nRéponse : ' + brut.slice(0, 400));
+      return { ok: false, erreur: 'Le service a répondu ' + r.status + '. ' + brut.slice(0, 150) };
+    }
+    try { return JSON.parse(brut); }
+    catch (e) {
+      diag('Réponse illisible', 'URL : ' + url + '\nDébut : ' + brut.slice(0, 300));
+      return { ok: false, erreur: 'Réponse illisible du service.' };
+    }
   },
 
   async ajouter(choix, prenom, jeton) {
@@ -745,6 +777,7 @@ async function proposer() {
   }
 
   memoire.ecrire({ prenom });
+  cacherDiag();
 
   const btn = $('envoyer');
   btn.disabled = true;
