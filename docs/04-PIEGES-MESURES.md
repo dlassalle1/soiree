@@ -652,3 +652,74 @@ Le web n'intervient **qu'en dernier recours** : dès que le quota revient, le
 chemin ③ reprend et tout redevient instantané.
 
 **Fichier** — `scripts/recherche_web_spotify.py`.
+
+
+---
+
+## ㉖ Trois pièges qui rendaient le web inutile
+
+Le 31/12 au soir, **8 demandes réelles, 0 bonne réponse**. Trois causes
+distinctes, cumulées.
+
+### ㉖-a On envoyait au web la TRADUCTION du modèle, pas la phrase de l'invité
+
+```
+« les vrp » -> le modèle dit `genre:hip-hop year:1990-1999 "french rap"`
+            -> le web cherche « french rap 1990 » -> Factor, Bo, Shad
+```
+
+**« Les VRP » est un groupe de café-théâtre. Le modèle a lu « VRP » et pensé
+« rap français ».** Chercher la traduction au lieu de la demande ne pouvait
+pas marcher.
+
+★ **Correction** : le web reçoit **la phrase brute**, puis des variantes
+(sans mots vides, avec artiste). `variantes()` dans `recherche_web_spotify.py`.
+
+### ㉖-b Le cache d'analyses mémorisait les traductions fausses
+
+Les analyses étaient clées **sur la phrase** — donc une traduction fausse
+(`les vrp` → `hip-hop 1990`) était **stockée à vie** et resservie en 0,3 s.
+**Pire qu'une erreur : indiscernable d'une bonne réponse.**
+
+★ **Corrections** :
+- 7 analyses fautives **purgées** (sauvegardées dans `analyses_purgees_20261231/`)
+- on ne met plus en cache une analyse dont aucun mot n'apparaît dans la demande
+- `_search_est_mort()` mémorise la fin du blocage (`queue/search_bloque_jusqua`)
+  → inutile d'appeler `/search` ni le modèle pendant ce temps
+
+### ㉖-c On prenait le premier lot « plausible » au lieu de classer
+
+`VRP` de Simba La Rue contient « vrp » → déclaré plausible. Faux.
+
+★ **Correction** : `_pertinence()` note chaque titre —
+**+60** l'artiste contient la demande · **+40** un mot dans l'artiste ·
+**+30** un mot dans le titre · **+10** le titre contient la demande ·
+**−5** live/remix/instrumental. Puis on trie.
+
+**`Leo` par Les VRP gagne contre `VRP` par Simba La Rue.**
+
+### ㉖-d Et le cache disque, qui rend le tout utilisable
+
+Le web coûte 11-22 s. Une soirée ne peut pas payer ça à chaque demande.
+
+`queue/cache_web/`, **clé sur la PHRASE** (pas la requête construite — c'est la
+leçon de ㉖-b), écriture atomique, 7 jours de validité.
+**On ne cache jamais un lot qui a échoué au contrôle de vraisemblance.**
+
+### Résultats mesurés après les quatre corrections
+
+| Demande | Avant | Après | 2ᵉ passage |
+|---|---|---|---|
+| les vrp | Factor, Bo, Shad | **Leo — Les VRP** | 0,5 s |
+| ti fleur fané | Bourbon Cuivre, Ramanisum | **Ti fleur fanée (3 versions)** | 0,6 s |
+| guts man funk | Kurd Maverick | **Man Funk — Guts** | 0,5 s |
+| ma vache a grossi | Sadek, Le Top des Tout P'tits | **Ma Vache A Grossi — Les VRP** | 0,5 s |
+| dominique barret | *indisponible* | **3 titres — Dominique Barret** | 0,5 s |
+| chanson à boire | Bizet, Saint-Saëns | **Chanson à boire — Tri Yann** | 0,7 s |
+| guts | Twiztid | **G.U.T.S. — Guts** | 0,5 s |
+
+**7/7 justes.** Premier passage 11-22 s, **deuxième 0,5 s**.
+
+★ **La leçon générale** : quand un LLM traduit une demande en paramètres, il
+peut **perdre le sens**. Une recherche par **nom propre** doit transmettre le
+nom. Et un cache clé sur la traduction propage l'erreur indéfiniment.
