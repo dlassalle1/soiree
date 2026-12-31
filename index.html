@@ -3,55 +3,710 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Soirée — file musicale</title>
+<meta name="theme-color" content="#08080c">
+<title>Soirée — ta chanson</title>
+
+<!-- ★ Le secret du QR code est lu AVANT tout rendu : sans lui, on n'affiche
+     meme pas la page. C'est un filtre a indesirables sur un depot public.
+     Il ne securise pas (il se photographie) : la vraie securite est le bouton
+     de moderation dans la file. -->
+<script>
+(() => {
+  const k = new URLSearchParams(location.search).get('k');
+  if (!k) {
+    document.addEventListener('DOMContentLoaded', () => {
+      document.body.innerHTML =
+        '<main style="max-width:34rem;margin:0 auto;padding:32px 24px;text-align:center">' +
+        '<h1 style="font-size:1.15rem;font-weight:600;margin:0 0 .5rem">Accès réservé</h1>' +
+        '<p style="color:#8a8a9c;font-size:.9375rem;margin:0">' +
+        'Scanne le QR code de la soirée pour ouvrir cette page.</p></main>';
+    });
+  }
+})();
+</script>
+
 <style>
-  :root { color-scheme: dark; }
+  /* ==========================================================================
+     SOIREE — page unique, telephones d'invites.
+
+     ★ Le parti pris : sombre, calme, une seule colonne. On ne cherche pas a
+     impressionner, on cherche a ce qu'un invite qui n'a jamais vu la page
+     comprenne en trois secondes quoi faire.
+
+     ★ Ce qui vient d'Apple et des designs qu'on a regardes :
+       · beaucoup d'air entre les blocs (le vide est un element de design)
+       · une seule action dominante par ecran
+       · des rayons coherents (18 px), jamais deux valeurs differentes
+       · deux ou trois niveaux de texte seulement : titre, corps, legende
+       · des transitions courtes sur les ETATS, jamais sur le decor
+       · la typo systeme : belle sur iOS et Android, et gratuite en poids
+
+     ★ Ce qui vient du mobile :
+       · 100dvh, jamais 100vh (la barre d'URL se replie)
+       · viewport-fit=cover + env(safe-area-inset-*) pour l'encoche
+       · 52 px minimum pour toute cible tactile
+       · 16 px de police dans les champs : empeche le zoom automatique iOS
+     ========================================================================== */
+
+  :root {
+    color-scheme: dark;
+
+    --fond:        #08080c;
+    --carte:       #16161f;
+    --carte-haut:  #1c1c27;
+    --bord:        #262633;
+
+    --texte:       #f4f4f8;
+    --texte-2:     #a2a2b4;
+    --texte-3:     #6b6b7e;
+
+    --accent:      #1ed760;     /* le vert Spotify, pour l'attribution */
+    --accent-2:    #7c6cff;     /* notre violet, pour l'action */
+
+    --r:           18px;
+    --r-s:         13px;
+
+    --ease:        cubic-bezier(.22,.61,.36,1);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html { background: var(--fond); }
+
   body {
-    margin: 0; min-height: 100dvh;
-    display: grid; place-items: center;
-    background: #0d0d12;
-    color: #f2f2f7;
-    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
-    padding: 24px; box-sizing: border-box;
-    text-align: center;
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--fond);
+    color: var(--texte);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 34rem; }
-  h1 { font-size: 1.5rem; font-weight: 650; margin: 0 0 .25rem; letter-spacing: -.02em; }
-  .tier {
-    display: inline-block; margin-bottom: 1.75rem;
-    padding: .2rem .6rem; border-radius: 99px;
-    background: #1c1c26; color: #9a9aae;
-    font-size: .75rem; letter-spacing: .04em; text-transform: uppercase;
+
+  /* ★ un halo tres doux en haut : donne de la profondeur sans distraire */
+  body::before {
+    content: "";
+    position: fixed; inset: 0 0 auto 0; height: 46vh;
+    background:
+      radial-gradient(120% 100% at 50% 0%, rgba(124,108,255,.16), transparent 62%),
+      radial-gradient(90% 80% at 82% 8%, rgba(30,215,96,.09), transparent 60%);
+    pointer-events: none;
+    z-index: 0;
   }
-  ol { text-align: left; margin: 0; padding-left: 1.15rem; color: #b9b9c6; font-size: .9375rem; }
-  li { margin-bottom: .55rem; }
-  li b { color: #f2f2f7; font-weight: 600; }
-  footer { margin-top: 2rem; font-size: .8125rem; color: #6c6c80; }
+
+  main {
+    position: relative; z-index: 1;
+    max-width: 460px;
+    margin: 0 auto;
+    padding:
+      calc(20px + env(safe-area-inset-top))
+      calc(20px + env(safe-area-inset-right))
+      calc(28px + env(safe-area-inset-bottom))
+      calc(20px + env(safe-area-inset-left));
+    display: flex; flex-direction: column; gap: 22px;
+  }
+
+  /* ── l'en-tete : discret, il sert a se reperer ───────────────────────── */
+  header { display: flex; align-items: center; gap: 9px; padding: 2px 2px 0; }
+  header .point {
+    width: 7px; height: 7px; border-radius: 99px; background: var(--accent);
+    box-shadow: 0 0 0 4px rgba(30,215,96,.14);
+    flex: 0 0 auto;
+  }
+  header .nom {
+    font-size: .8125rem; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--texte-3);
+  }
+
+  /* ── la carte « en ce moment » ───────────────────────────────────────── */
+  .ecoute {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px;
+    background: linear-gradient(180deg, var(--carte-haut), var(--carte));
+    border: 1px solid var(--bord);
+    border-radius: var(--r);
+  }
+  .ecoute .pochette {
+    width: 58px; height: 58px; border-radius: 11px;
+    background: #0c0c12; flex: 0 0 auto; object-fit: cover;
+    border: 1px solid var(--bord);
+  }
+  .ecoute .infos { min-width: 0; flex: 1; }
+  .ecoute .label {
+    font-size: .6875rem; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--texte-3); margin-bottom: 3px;
+  }
+  .ecoute .titre {
+    font-size: .9375rem; font-weight: 600; line-height: 1.3;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ecoute .artiste {
+    font-size: .8125rem; color: var(--texte-2); line-height: 1.35;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* ★ trois barres qui bougent : le seul mouvement permanent de la page.
+     Il dit « ça joue » sans un mot, et il s'arrete si la lecture s'arrete. */
+  .egaliseur { display: flex; align-items: flex-end; gap: 2px; height: 15px; flex: 0 0 auto; }
+  .egaliseur i {
+    display: block; width: 2.5px; border-radius: 2px;
+    background: var(--accent); height: 40%;
+    animation: bat 900ms var(--ease) infinite alternate;
+  }
+  .egaliseur i:nth-child(2) { animation-delay: 180ms; }
+  .egaliseur i:nth-child(3) { animation-delay: 360ms; }
+  .egaliseur.pause i { animation-play-state: paused; height: 22%; opacity: .45; }
+  @keyframes bat { from { height: 22%; } to { height: 100%; } }
+
+  /* ── les champs ─────────────────────────────────────────────────────── */
+  .champ { display: flex; flex-direction: column; gap: 8px; }
+  .champ[hidden] { display: none; }
+  .champ label {
+    font-size: .8125rem; font-weight: 500; color: var(--texte-2);
+    padding-left: 2px;
+  }
+  .champ input {
+    width: 100%;
+    min-height: 52px;
+    padding: 0 16px;
+    font: inherit; font-size: 1rem;      /* ★ 16 px : empeche le zoom iOS */
+    color: var(--texte);
+    background: var(--carte);
+    border: 1px solid var(--bord);
+    border-radius: var(--r-s);
+    outline: none;
+    transition: border-color 180ms var(--ease), background 180ms var(--ease);
+RESET_PLACEHOLDER
+  }
+  .champ input::placeholder { color: var(--texte-3); }
+  .champ input:focus {
+    border-color: rgba(124,108,255,.62);
+    background: var(--carte-haut);
+  }
+
+  /* ── le bouton principal : une seule action dominante ───────────────── */
+  .principal {
+    min-height: 52px;
+    width: 100%;
+    font: inherit; font-size: .9375rem; font-weight: 600;
+    color: #0a0a0f;
+    background: linear-gradient(180deg, #9d8fff, var(--accent-2));
+    border: 0; border-radius: var(--r-s);
+    cursor: pointer;
+    transition: transform 160ms var(--ease), filter 160ms var(--ease),
+                opacity 160ms var(--ease);
+  }
+  .principal:active { transform: scale(.975); filter: brightness(1.06); }
+  .principal[disabled] { opacity: .42; cursor: default; transform: none; }
+
+  /* ── les propositions ───────────────────────────────────────────────── */
+  .prop { display: flex; flex-direction: column; gap: 10px; }
+  .prop[hidden] { display: none; }
+
+  .prop-titre {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 10px; padding: 0 2px;
+  }
+  .prop-titre h2 {
+    margin: 0; font-size: .9375rem; font-weight: 600; letter-spacing: -.01em;
+  }
+  .prop-titre span { font-size: .75rem; color: var(--texte-3); }
+
+  .choix { display: flex; flex-direction: column; gap: 9px; }
+
+  .choix button {
+    display: flex; align-items: center; gap: 13px;
+    width: 100%; padding: 10px 13px 10px 10px;
+    text-align: left;
+    background: var(--carte);
+    border: 1px solid var(--bord);
+    border-radius: 14px;
+    color: inherit; font: inherit;
+    cursor: pointer;
+    transition: background 180ms var(--ease), border-color 180ms var(--ease),
+                transform 160ms var(--ease);
+  }
+  .choix button:active {
+    transform: scale(.985);
+    background: var(--carte-haut);
+    border-color: rgba(124,108,255,.5);
+  }
+  .choix button[disabled] { opacity: .5; transform: none; }
+  .choix .pochette {
+    width: 50px; height: 50px; border-radius: 9px;
+    background: #0c0c12; flex: 0 0 auto; object-fit: cover;
+    border: 1px solid var(--bord);
+  }
+  .choix .infos { min-width: 0; flex: 1; }
+  .choix .t {
+    display: block;
+    font-size: .875rem; font-weight: 600; line-height: 1.3;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .choix .a {
+    display: block;
+    font-size: .78rem; color: var(--texte-2); line-height: 1.35;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .choix .plus {
+    flex: 0 0 auto; color: var(--texte-3); font-size: 1.15rem; line-height: 1;
+    padding-right: 3px;
+  }
+
+  /* ── la file ────────────────────────────────────────────────────────── */
+  .file { display: flex; flex-direction: column; gap: 9px; }
+  .file h2 {
+    margin: 0; padding: 0 2px;
+    font-size: .8125rem; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--texte-3);
+  }
+  .file ol {
+    margin: 0; padding: 0; list-style: none;
+    display: flex; flex-direction: column; gap: 1px;
+    background: var(--bord); border-radius: var(--r-s); overflow: hidden;
+  }
+  .file li {
+    display: flex; align-items: center; gap: 11px;
+    padding: 11px 13px;
+    background: var(--carte);
+    font-size: .8125rem;
+  }
+  .file li:first-child { background: var(--carte-haut); }
+  .file .pos {
+    flex: 0 0 auto; width: 18px; text-align: center;
+    font-variant-numeric: tabular-nums;
+    font-size: .75rem; font-weight: 700; color: var(--texte-3);
+  }
+  .file li:first-child .pos { color: var(--accent-2); }
+  .file .qui { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file .qui b { font-weight: 600; }
+  .file .par { flex: 0 0 auto; font-size: .72rem; color: var(--texte-3); }
+
+  .vide {
+    padding: 18px; text-align: center;
+    font-size: .8125rem; color: var(--texte-3);
+    background: var(--carte); border: 1px dashed var(--bord);
+    border-radius: var(--r-s);
+  }
+
+  /* ── les messages ───────────────────────────────────────────────────── */
+  .msg {
+    padding: 13px 15px; border-radius: var(--r-s);
+    font-size: .8125rem; line-height: 1.5;
+    display: none;
+  }
+  .msg.on { display: block; animation: entre 220ms var(--ease); }
+  .msg.ok   { background: rgba(30,215,96,.11);  border: 1px solid rgba(30,215,96,.28);  color: #96f0b8; }
+  .msg.err  { background: rgba(255,92,92,.10);  border: 1px solid rgba(255,92,92,.26);  color: #ffb3b3; }
+  .msg.info { background: rgba(124,108,255,.10); border: 1px solid rgba(124,108,255,.26); color: #c4bbff; }
+  @keyframes entre { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+  /* ── l'attribution Spotify : OBLIGATOIRE par la doc ─────────────────── */
+  footer {
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    padding-top: 6px;
+    font-size: .6875rem; color: var(--texte-3);
+  }
+  footer svg { width: 15px; height: 15px; flex: 0 0 auto; }
+
+  /* ── le squelette de chargement ─────────────────────────────────────── */
+  .squelette {
+    height: 72px; border-radius: 14px;
+    background: linear-gradient(100deg, var(--carte) 30%, var(--carte-haut) 50%, var(--carte) 70%);
+    background-size: 220% 100%;
+    animation: glisse 1.3s linear infinite;
+  }
+  @keyframes glisse { from { background-position: 180% 0; } to { background-position: -60% 0; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::after, *::before {
+      animation-duration: .01ms !important;
+      transition-duration: .01ms !important;
+    }
+  }
 </style>
 </head>
+
 <body>
 <main>
-  <h1>Soirée — file musicale</h1>
-  <p class="tier">en construction</p>
 
-  <p>Cette page n'est pas encore active. Voilà ce qu'elle fera, et ce qui
-  est déjà vérifié :</p>
+  <header>
+    <span class="point"></span>
+    <span class="nom">Soirée 2027</span>
+  </header>
 
-  <ol>
-    <li><b>Tu scannes un QR code</b>, la page s'ouvre. Aucun compte, aucune
-    application à installer.</li>
-    <li><b>Tu tapes ton prénom</b>, puis l'ambiance que tu veux —
-    « un truc calme pour danser ».</li>
-    <li><b>Trois à cinq chansons te sont proposées</b>, toutes issues du
-    catalogue Spotify, donc toutes réelles. Tu en choisis une d'un doigt.</li>
-    <li><b>Elle entre dans la file</b>, dans l'ordre où les gens ont validé.
-    maximum deux demandes en attente par personne.</li>
-  </ol>
+  <!-- ═══ en ce moment ═══ -->
+  <section class="ecoute" id="ecoute" aria-live="polite">
+    <img class="pochette" id="ec-pochette" alt="" width="58" height="58">
+    <div class="infos">
+      <div class="label">En ce moment</div>
+      <div class="titre" id="ec-titre">—</div>
+      <div class="artiste" id="ec-artiste">Connexion à la file…</div>
+    </div>
+    <div class="egaliseur pause" id="ec-eq"><i></i><i></i><i></i></div>
+  </section>
+
+  <!-- ═══ le message serveur ═══ -->
+  <div class="msg" id="msg" role="status"></div>
+
+  <!-- ═══ le prénom : demande une seule fois, memorise ensuite ═══ -->
+  <div class="champ" id="bloc-prenom">
+    <label for="prenom">Ton prénom</label>
+    <input id="prenom" type="text" inputmode="text" autocomplete="given-name"
+           maxlength="24" placeholder="Cindy" enterkeyhint="next">
+  </div>
+
+  <!-- ═══ la demande ═══ -->
+  <div class="champ">
+    <label for="ambiance">C'est quoi l'ambiance ?</label>
+    <input id="ambiance" type="text" inputmode="text"
+           maxlength="140" placeholder="un truc calme pour danser"
+           enterkeyhint="send" autocomplete="off">
+  </div>
+  <button class="principal" id="envoyer">Proposer des chansons</button>
+
+  <!-- ═══ les propositions ═══ -->
+  <section class="prop" id="bloc-prop" hidden>
+    <div class="prop-titre">
+      <h2 id="prop-titre">Choisis</h2>
+      <span id="prop-source"></span>
+    </div>
+    <div class="choix" id="choix"></div>
+  </section>
+
+  <!-- ═══ la file ═══ -->
+  <section class="file">
+    <h2>À suivre</h2>
+    <ol id="file"></ol>
+    <div class="vide" id="file-vide">Personne n'a encore rien demandé.</div>
+  </section>
 
   <footer>
-    Conception validée · endpoints Spotify vérifiés dans le spec du tier
-    <i>Personal</i> · aucun code écrit à ce jour.
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24zm5.5 17.3a.75.75 0 0 1-1.03.25c-2.82-1.72-6.37-2.11-10.55-1.16a.75.75 0 1 1-.33-1.46c4.57-1.05 8.5-.6 11.66 1.34.35.21.46.67.25 1.03zm1.47-3.27a.94.94 0 0 1-1.29.31c-3.23-1.98-8.15-2.56-11.97-1.4a.94.94 0 1 1-.54-1.8c4.36-1.32 9.78-.68 13.49 1.6.44.27.58.85.31 1.29zm.13-3.41C15.24 8.32 8.94 8.11 5.26 9.23a1.12 1.12 0 1 1-.65-2.15c4.22-1.28 11.18-1.03 15.59 1.58a1.12 1.12 0 0 1-1.15 1.92z"/>
+    </svg>
+    <span>Données fournies par Spotify</span>
   </footer>
+
 </main>
+
+<script>
+/* ============================================================================
+   SOIREE — logique de la page.
+
+   ★ PRINCIPE : la page ne decide de rien. Elle affiche ce que le serveur dit,
+     et elle envoie des demandes. Toute la logique (file, propositions, ordre)
+     vit dans le profil agent-spotify. La page est un ecran.
+
+   ★ ETAT ACTUEL : mode demonstration. Les reponses sont fabriquees LOCALEMENT
+     pour qu'on puisse juger le rendu sur telephone sans rien brancher.
+     Le branchement reel est UN SEUL point a changer : DEMO, plus bas.
+   ========================================================================= */
+
+const K = new URLSearchParams(location.search).get('k') || '';
+
+const $ = (id) => document.getElementById(id);
+
+/* ── le stockage local : le prenom, et un jeton pour etre reconnu ─────────
+   ★ Pas de mot de passe. Un identifiant aleatoire lie au prenom, pose au
+     premier envoi. Au scan suivant, la personne est reconnue sans rien taper.
+   ★ Si elle efface son navigateur, elle retape un prenom. Ce n'est pas grave. */
+const CLE = 'soiree.v1';
+
+const memoire = {
+  lire() {
+    try { return JSON.parse(localStorage.getItem(CLE) || '{}'); }
+    catch { return {}; }
+  },
+  ecrire(o) {
+    try { localStorage.setItem(CLE, JSON.stringify({ ...this.lire(), ...o })); }
+    catch { /* navigation privee : on continue sans persistance */ }
+  },
+  jeton() {
+    const m = this.lire();
+    if (m.jeton) return m.jeton;
+    const j = 'p_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    this.ecrire({ jeton: j });
+    return j;
+  },
+};
+
+/* ── les messages ─────────────────────────────────────────────────────── */
+let timerMsg = null;
+function dire(texte, type = 'info', dureeMs = 5200) {
+  const m = $('msg');
+  m.textContent = texte;
+  m.className = 'msg on ' + type;
+  clearTimeout(timerMsg);
+  if (dureeMs) timerMsg = setTimeout(() => { m.className = 'msg'; }, dureeMs);
+}
+
+function echapper(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ★★★★★ LE SEUL INTERRUPTEUR A BASCULER POUR BRANCHER LE PROFIL
+   ══════════════════════════════════════════════════════════════════════════ */
+const DEMO = true;
+
+/* ── le mode demonstration ────────────────────────────────────────────────
+   ★ Du contenu plausible, avec de vraies pochettes, pour que le rendu soit
+     juge sur du vrai contenu et pas sur des rectangles gris. On simule aussi
+     les refus (plafond de 2, doublon) : ce sont des etats a voir avant.
+   ★ Aucune donnee Spotify n'est telechargee ici : ce mode ne consomme rien. */
+const demo = (() => {
+  const CATALOGUE = [
+    { titre: "Birds of a Feather", artiste: "Billie Eilish",
+      pochette: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCABkAGQDASIAAhEBAxEB/8QAGwABAAMBAQEBAAAAAAAAAAAAAAMEBQYCAQf/xAAuEAACAgEDAwMCBAcAAAAAAAAAAQISAwQFERMhMUFRYRQiMkJSsVNxcoGRksH/xAAZAQEAAwEBAAAAAAAAAAAAAAAAAQIDBAX/xAAeEQEAAwEAAgMBAAAAAAAAAAAAARESAgMxIUFRE//aAAwDAQACEQMRAD8A/CqChPQUPaypSCgoT0FBkpBQUJ6CgyUgoKE9BQZKQUFCegoMlIKChPQUGSkFAT0AyUsUFCxQUN8rK9BQsUFBkV6ChYoKDIr0HTLFDX2rbVws+WL5/Kn+5ExQoaPZsmoismR0g/8ALNLFtGlxcPp3a9ZdzToKlJsUvodN/Ax/6kGXZdLk54g4NvnmLNSoqRQ52ewZlJ0nBx9G+wOiqCfkc1T4Jceiz5VzDDOS91E6zQ7Jp9Ik5JZMn6mi+oJeFwbz1+LODyaTNi46mKcefHKI6fB+gPHF+UmZmv2DDqFbClin8eGI6/RyVPgU+C3l008GSWPJFxlHymeOmaZDQ6X6jUwg06+X/I6Pppehn7JhTyZJ9+UkjXoZ9x8iCgoT0FCmRBQUJ6CgyIKAnoBkalRUmoKF8pQ1FSagoMjE33b1mw/UQTvDz8o56nwdzmwrLhnB88Si12OOePhtG/ji4pK3svClkj6tJmrQx9vn0NTFt8RfZm/REd8/IgoKE9BQplCCgoT0FBkQUBPQDI06ChPQUL5WQUFCegoMirqH0sGSfHNYt8HIOHLb4Oh3zVJR+mh5feT/AOGL0/g38XFRZSDpmvt2p6selkl968c+qM/p/B6jCVlXm3pwadcWmm5QUI9FLM4KOdce0m+5eWnuk4ThJv0T7nPPNIVaChPKDi+Jdn8kOTU4cX4skfbhdxHNj5QFWW6pSdcTa92wW/nJTR0e7Y8qUc/EJ+68GhCePIuYTjJfDOaoFFrw+DpnwRPpanSZMmLFxfJGPPuzN1m7xSppu79ZNfsZri357ig58ER7KQSTnJyk22+7bPlEWKChrlKCOK0lFLu+xqabRRwR95Pyzxt+C2RzfH2o0aGXcfSEFBQnoKFMipn0yzw4fn0fsZWTA8U3CXlHQUKW44O0cnb2ZfiPoZNECxQGuUpuEOEAaJOEOEAA4Q4QAF7bkvv/ALF2qAMe/aCqFUAVCqKu4RXRX9QBbn2M7hAA2S//2Q==" },
+    { titre: "Le Freak", artiste: "Chic",
+      pochette: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCABkAGQDASIAAhEBAxEB/8QAGwABAQEBAAMBAAAAAAAAAAAAAAQFBgECAwf/xAAyEAACAgEDAwMBBgUFAAAAAAAAAQITAwQRYQUSIQYxQVEUIjJCUnEVI1SBsXORosHR/8QAGgEBAAMBAQEAAAAAAAAAAAAAAAIDBAEFBv/EAB8RAQACAgIDAQEAAAAAAAAAAAABEQISAyETMUEyBP/aAAwDAQACEQMRAD8A4ysVlNfAr4Kd30tJqznvUXT+zLHUxXif3ZfudVXwZXqKC+yQj43c99v7DdLCO3I1Cosq4FXBzdopHUeVhbeyW7K6eDrfT/QoaXFHUZofzpLwpflQjNHKYxhg6H0lqdTHvzSWCLXhNbv/AGNKPo3RqK7suZy28tNI6asVndmec5lyOp9Gfienz/tGa/7MHVdOz6LK8efG4S/yfplZ8NZ07DrsEsWaKafs/lMbJY5z9fmdQNXW9MyaLUzwyjLw/D2919Qc3X07esVmHpOoajS7Lfvh+mRb/HH/AE//ACM3khGeKV0oqEXKT2S8ts5jquo+26luLdcfEf8A0p1Ws1Gr3U5bR/SvYlq4OTyLMOOu5SVCorq4FXBzdZT26LoVquo4oSi5QT7nsvodvXwc/wCl8W2vn/pv/KOorJ45dM3L+k9YrKKxWS2VUnrFZRWKxsUiyaLBml3ZMMJy223cdwW1gbDiqhUWVCo8/d6VI6hUWVCoblI6hUWVCoblPXpmRaXXYssl91PZ/wBzs1BNbr2OOqN7ovU4LGtNqJdvb+GbfvwTw5Pinl477hqVisoUE/KPNZbszUmrFZTWSa7W4dDjblJOfxBPyzk507GN9Q+Go1mm00+zLk7Zbb7bA5rUSnqc0ss3vKT3BX5miP54+vvVwKuCuoVGHdrpJVwKuCuoVDcpJVwKuCuoVDcpJVwKuCuoVDcp7aXqeq0q7VLvj8KXnYuj6gfau7T7v5akZ9QqJRyzH1CeLGfcKs/XNTk3WOEcafs/dozMinlk5zk5Sfyymo80t/DE8kz7djjiPSOrgFlLXwwc3SpXUKiuoVGTdbSSoVFdQqG5SSoVFdQqG5SSoVFdQqG5SSo9oaeWSahFbtlNRp9M0aUXmklu/EeDuOVzSOU6xabTdHhjSll2nL6fBbHTxitoxSX0SK6xWaImIZpmZ9o5aXHN7yxxb5QLKwNnO2TUKiyrgVcHl7vRpHUKiyrgVcDcpHUKiyrgVcDcpHUKiyrgVcDcpHUbemxJYMaS/KiCrg1dC1kwJP3j4LeLPtTzY9PFfAr4KaxWX7M9Jq+AU1gbFMvtQ7UAeY9I7UO1AAO1DtQADtQ7UAA7UUaFuOdJPw/dAEsfcIZ/mWpshsgDWxGyAAH/2Q==" },
+    { titre: "Get Lucky", artiste: "Daft Punk, Pharrell Williams",
+      pochette: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCABkAGQDASIAAhEBAxEB/8QAGwABAQEBAAMBAAAAAAAAAAAAAAQFBgECAwf/xAAvEAACAQIFAwMCBQUAAAAAAAAAARMCAwQRElFhBSExBiJBFDIVM0JxoVJUkZLB/8QAGQEBAAMBAQAAAAAAAAAAAAAAAAEDBAUC/8QAHhEBAAMBAQADAQEAAAAAAAAAAAEREgIDBCExUSL/2gAMAwEAAhEDEQA/APxOIRFkQiOrTibRxCIsiEQo2jiERZEIhRtHEdP6WVP0l22n7lXm1w0YkRb0rGPp2I15N0Vdql/0iYTHp9uojEZ9rNVGIt03LdSqpq7po94ytbtNGet5U27VddTypppbbK4zC671KnRVhLLzb7V1J+OCYi0T3Tk6rWdTfIK4gWUq2si4EXBbEIj1THtFFwIuC2IRCjaKLgRcFsQiFG0UXAi4LYhEKNvXBY7EYBtWqs6X5pfg06fUbVK1YbN/LVRnRCIjMJj1mFGK65ib6dNtK1S9u7/yZbtZvNlkQiEQT6TKKLgFsQJpG1kXAi4LIhESybRxcCLgsiEQNo4uBFwWRCIG0cXBRg+mX8dc02qM8vLfhFeDwFeMv02qE+77vZbnX4XA2sHZVq1Tkl5fyyOppZ5/6YuG9L4W0k7rqu1fPwi78Lwf9tZ/1RqU4euv7aWz3+hvf0/yVTLRFR+QwsR0DBYhflKh+M6Oxh9R9O3cJncs53bS7vek7WqxVR91LX7nq7efZkxMwjqIl+cRcA7DFemLN69Vct3I0++lLPuCzUKM9MeIRFsXAi4Pbn7RRCIti4EXANoohEWxcCLgG2n6cwWi1Xfa71PJZr4Ojw+CTSrr8fCJfT2HVeDsp+Fm/wCTd0FHc/bo+NZhOraSySyQ0FGgaDwv0mdpVLJrNEWIwcfup+3bY1tAdvNZNdiUTMSwowV3bEdx07A9KtOUiERZEIjS4W0cQiLIhEDaOIRFkQiBtt+latdi5bfmh9v2ZvaDlui33hMXnn7alk1udfbdN2hV0NNMo9Oal0/jesdcV/Hx0DQUaBoK2nSfQNBRoPGgGmbirak8LwD4Y/qmHtYmqjN1ae3tQLI5ll69+L/WLEIiyIRGmnB2jiERZEIhRtHEIiyIRCjaSm26ak15Rs9Ox1Vtdmnn91JDEeaaHRUqqezRE82s8/eeJuHS2sXYu/r0vZlGlbo5ujEtJKqnPlH0+qo2qKp8m7n58V9t25dtWV760uDI6n1fTQ7eHeTfZv5JLmJrqXtWnnyTO22833ZPPn/VXr86ZiuUbtZvNgsiBbTFtVpWw0rYAlnNK2GlbAANK2GlbAANK2GlbAANK2GlbAANK2GlbAANK2AAH//Z" },
+    { titre: "September", artiste: "Earth, Wind & Fire",
+      pochette: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCABkAGQDASIAAhEBAxEB/8QAGwABAQEBAQEBAQAAAAAAAAAAAAUEAwYCAQf/xAAtEAABBAEDAwIFBAMAAAAAAAAAAQITYQMEERIFITFBUSIjQlJxBhRikYGhsf/EABkBAQADAQEAAAAAAAAAAAAAAAABAgMEBf/EAB8RAQADAQEAAgMBAAAAAAAAAAABERICAyIxBCFRE//aAAwDAQACEQMRAD8A/nkR+ph3XY2w0ddJgR2qxIrUVFcnY8Tb1aWNDom6XTMxp523VfdTRGa4qEVGumbJGIzXFQioaKef1un4ah2ybIvc8z+pOnIis1LU2VfhdZ7XqGL5ydvpI/W9O13Tsiq1FVNlSu5n10vy8NAIChBQgox21pPgEBQgoQUNlJ8AKEFAbKewho+sbFxva9OytXdFNkIhMtopdxtTIxr07oqb7n1EY+l6nh8jKqI36VX/AIV4zbn0uGUxTJEIjXEcdS5MTP5L4LbKRtUznncvfZOxG698GlbiRdlevdNvKF3MrMLFfkcjUv1PM63I/WZlyORETwieyHP36U055SIBAUIKEFGO2lJ8AgKEFCChspPgBQgoDZT0+BzM7UVF2X1Q6wmRMKou6dlOzMuZm3xbonuYR7f1OXWE2abW5cCI1yc2J6L5Qw/ucv2t/o5vyZn+XbJRMe9fSMWr5eu6fC1OTHK/7U7kzU9bkcqsxKq7dlcvgzQH5ARP5HUpjziGXU5MuqdyyLvt4T0Q4w0UIBAZ/wCi1J8NCGihAIBspPhoQ0UIBANlJ8NAoQAbKUIKEFFGGhDRybXpOgoQUUYaENDZSdBR9M0r3rs1iuWkKmn0S58iNRO3lfwVselZhbxY3ZDTj5KzNPNr0rUIm8f+zi7TOYuzmqi+yoetiOebRMzt2e3f2UvPP8RHTykFCCinl0i4nqxyd0PmGjDa6dBQgoow0IaGyk6CgUYaA2UoQUIKKEFCCjk2vSfBQgooQUIKGyjp2mRMbneqrsa4aGgbsrmL690NsX5Ovz7+MMuo/bFDQho2xfkRfkvtWkPqOmTkx3qqbGOCixrW88iNTujTPBRyenfylrzH6T4KEFFCChBRTa1J8FAoQUBspQhoQ0UYKEFHJtek6GhDRRgoQUNlJ6YlaqKnlDZizNVNnpsvudIKEFFufaefpWebfSxom/Jv9nDNlTbbGn+VOsFCCi/X5Mz9IjiE6GhDRRgoQUZbWpOhoQ0UYKEFDaaToaBRgoDZTbwQcEAOdJwQcEAAcEHBAAHBBwQABwQcEAAcEHBAAHBAAB//2Q==" },
+    { titre: "Dancing Queen", artiste: "ABBA",
+      pochette: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCABkAGQDASIAAhEBAxEB/8QAGwABAQEBAQEBAQAAAAAAAAAAAAQFBgMBAgf/xAAuEAACAgEEAgEDAgUFAAAAAAAAAQITAwQREmEFIVEGMUEicRQVQoGhMlJjkdH/xAAZAQEAAwEBAAAAAAAAAAAAAAAAAQIDBAX/xAAeEQEAAwEAAwADAAAAAAAAAAAAAQISEQMhQQQUMf/aAAwDAQACEQMRAD8A/iHjfGvXaqOL2or3Jr8I6/DpYYMcceOKjGK2SRJ9N6eK02Se36nLZvo2Kz0pejNUtZ8lhU4uMkmmtmmV1isqjLifM+KWh1CePeqftddGfUdr53Txn46ba3cWmuvZy1XReF4r1HUKiyroVdEpyjqFRZV0KugZR1Cosq6FXQMo6gWVdAGXTfTuVRc9NL1v+qPZu1kWLwmHBkjkx5MkZR9p7o2MOLHmSVijP4ktl/2VlpaqSsVlmXTSwvaa2M/WeS0+lTSfOf8AtiREIinWb9QZlj06069yye30jnajS1OTJq8ry5Hu3/g8ajSI41inEdQqLKhUE5R1CosqNfwXgP5jO7N6wRezX5k/gT6RMcYml8XqdbPjgwym/nb0v7mni+jtfkgpSeKDf9Mn7R2+DSYtNijixQUIRWySR6VlJsymZ+OBy/SPkMctowhkW33i/wD0HfVgak7LMr6FfRVWKyXRlHl08c0OM48l2YGu8ZPST3W8sb+0jq6zzz6WOfFLHNemTHpMRxx1XQq6L8umeHJKEl7i9j8VFmuUdXQq6LKhUSnKfBpXnz48S9OclH2d9pdHDS4IYca2jFbHM+BwRl5TCpJNbt+/2Oz4Gd2Hlj3xPwHAo4DgUZ5T8AUcADLPrFZVWKy7rylrFZVWKwZc75fTcdQpqPqS+/ZBV0b3mcW9X9zNq6NI/jetfSOroVdFlXQq6JWy8/Hyem1uHLvxSkt3t+PyduoJrdL0zjKujpPBa5ZsS02WSsh6j2il4+sfL4/rQ4dDh0UViszc+U/DoFFYBlDWKyqroVdF3blLWKyqro89RKODE5tfsvkEVYfk1z1HH3tFbEdXRbKDnJyf3b3PlXRpEOmKcjiOroVdFlXQq6Cco6uj7GDhJSi2mvs0V1dCroIws0Xm54oqGojziv6l9zRh5jRSim5uL+GmYVXQq6ImkM5/HrLbyeb0cJbJymvlIGJV0CMQj9erqqxWef8AHf8AF/k8p6vLL/TtH9kMy2jw2euaePBHeb/ZfJlaictRPlL0vwvgolBze8m2+z5UWiONa+LiOoVFlQqLL5R1CosqFQMo6hUWVCoGUdQqLKhUDKOoFlQBlVwQ4IANzghwQADghwQADghwQADghwQADghwQADggAB//9k=" },
+    { titre: "Blinding Lights", artiste: "The Weeknd",
+      pochette: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCABkAGQDASIAAhEBAxEB/8QAGwABAQACAwEAAAAAAAAAAAAAAAQCBQMGBwH/xAAsEAACAgIBAwMDAgcAAAAAAAAAEwECA2EEBRESIUFRBjFxgaEUFSMyQlOS/8QAGQEBAAMBAQAAAAAAAAAAAAAAAAEDBAIF/8QAHREBAQEAAwEBAQEAAAAAAAAAABIBAhExAzIhIv/aAAwDAQACEQMRAD8A865X0507lYpx24uOnxakdpg6l1z6Wy9Lh2KZy4J9+3rX8noy9GGfjU5GG+K9e9bxNZg9DM6Zu3kSgo2vUOnW4HMy8e8etJ9Nx7EytFsOKRqCixWgrQgpGoKLFaCtCCkagosVoK0IKRqCixWgrQgpGoFitAQU9dWFlKyHq3Ox9N4tr2mGTExSvzJ3nDtzTo/1JWt+s8iazFo7xHePwaxWi29LZL2vb1tae8zPufE6NOfNVSNWgrRYnQToQUjVoK0WJ0E6EFI1aCtFidBOhBSNWgrRYnQToQUjVoFidAQU7byPqnNfHNcOCuO0/wCUz37Gj5GTNy8jM2S17fMyUKCjXnyzPFO8+0SgotUFEwikSgotUFCCkSgotUFCCkSgotUFCCkSgotUFCCkSgWqAgpYnQTotUFGyFFIk6CdFqgoQUiToJ0WqChBSJOgnRaoKEFIk6CdFqgoQUiToJ0WqM6cPLk7+GO1u3xAgpr06Bsv5dyP9OT/AJBE4d651BRYoKNsKKRqCixQUIKRqCixQUIKRqCixJnXhZbx3rjvMfMQRBSBRy8fgZeVbxx179vvPtBZj4GXJlri8JrafmOx2DjcOnGxVx1iPT7z8ycc/wDPjrj/AFreP0fj4I9aRkt7zYsjFEfaIgrWFmXc3fV2b0kWCtYEFNEoKLFaCtHtQwUjUFFitBWhBSNQjBNpiIjvMlitFnTeN5ZZvMf2wc8uPWdpze96YcPptcNfPJWLXn9ixeipegvRj3N3e9X5vTl6bxK2re9qxPf09T5yuDOKfKkd6T+xsuDiiONXtH37nPbDFqzEx6SZd3c5Ls8ddWFld8Pjaa/E9j4vRfKvtKsFS9AQU0vjA8YAPZYDxgeMAAPGC/pdY/qfoAV/X8664eru0DtABjXtrwoj+Gp+pz9oAMPP9a08fGrzVht/yYeMAGrPFOnjAAJQ/9k=" },
+  ];
+
+  const AMBIANCES = {
+    calme:  [0, 4], danser: [1, 2, 3], funk: [1, 3],
+    annees: [3, 4, 1], chill: [0, 4], disco: [1, 3, 4],
+    rock:   [4, 3], rap: [2, 1],
+  };
+
+  let file = [
+    { titre: "Birds of a Feather", artiste: "Billie Eilish", par: "Cindy" },
+    { titre: "Le Freak",          artiste: "Chic",            par: "Jean" },
+    { titre: "Get Lucky",         artiste: "Daft Punk",       par: "Juan" },
+  ];
+  const enCours = { titre: "Blinding Lights", artiste: "The Weeknd",
+                    pochette: CATALOGUE[5].pochette, joue: true };
+  const mesDemandes = [];
+
+  function choisir(ambiance) {
+    const t = (ambiance || '').toLowerCase();
+    let idx = null;
+    for (const [k, v] of Object.entries(AMBIANCES)) {
+      if (t.includes(k)) { idx = v; break; }
+    }
+    if (!idx) idx = [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5).slice(0, 4);
+    return idx.map(i => ({ ...CATALOGUE[i], uri: 'spotify:track:demo' + i }));
+  }
+
+  return {
+    async propositions(ambiance) {
+      await new Promise(r => setTimeout(r, 620));   // le vrai temps de reflexion
+      return { ok: true, resultats: choisir(ambiance), source: 'demonstration' };
+    },
+
+    async ajouter(choix, prenom) {
+      await new Promise(r => setTimeout(r, 380));
+      if (mesDemandes.length >= 2)
+        return { ok: false, erreur: `${prenom} a déjà 2 demandes en attente (maximum 2).` };
+      if (file.some(f => f.titre === choix.titre))
+        return { ok: false, erreur: `« ${choix.titre} » est déjà dans la file.` };
+      file.push({ titre: choix.titre, artiste: choix.artiste, par: prenom });
+      mesDemandes.push(choix.titre);
+      return { ok: true, position: file.length };
+    },
+
+    async etat() {
+      return { ok: true, en_cours: enCours, file };
+    },
+  };
+})();
+
+/* ── le point d'appel : LE SEUL ENDROIT A CHANGER POUR BRANCHER ───────── */
+const APPEL = {
+  async propositions(ambiance, prenom, jeton) {
+    if (DEMO) return demo.propositions(ambiance);
+    const r = await fetch('/api/propositions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ k: K, ambiance, prenom, jeton }),
+    });
+    return r.json();
+  },
+
+  async ajouter(choix, prenom, jeton) {
+    if (DEMO) return demo.ajouter(choix, prenom);
+    const r = await fetch('/api/ajouter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ k: K, titre: choix.titre, artiste: choix.artiste,
+                             uri: choix.uri, pochette: choix.pochette,
+                             prenom, jeton }),
+    });
+    return r.json();
+  },
+
+  async etat() {
+    if (DEMO) return demo.etat();
+    const r = await fetch('/api/etat?k=' + encodeURIComponent(K));
+    return r.json();
+  },
+};
+
+/* ── l'affichage de l'etat ────────────────────────────────────────────── */
+function peindreEtat(d) {
+  if (!d || !d.ok) return;
+
+  const e = d.en_cours || {};
+  if (e.titre) {
+    $('ec-titre').textContent = e.titre;
+    $('ec-artiste').textContent = e.artiste || '';
+    const img = $('ec-pochette');
+    if (e.pochette) { img.src = e.pochette; img.style.visibility = 'visible'; }
+    else { img.style.visibility = 'hidden'; }
+    $('ec-eq').classList.toggle('pause', !e.joue);
+  }
+
+  const f = d.file || [];
+  const ol = $('file');
+  ol.innerHTML = '';
+  $('file-vide').hidden = !!f.length;
+
+  f.slice(0, 6).forEach((x, i) => {
+    const li = document.createElement('li');
+    li.innerHTML =
+      `<span class="pos">${i + 1}</span>` +
+      `<span class="qui"><b>${echapper(x.titre)}</b> · ${echapper(x.artiste)}</span>` +
+      `<span class="par">${echapper(x.par || x.personne || '')}</span>`;
+    ol.appendChild(li);
+  });
+}
+
+/* ── les propositions ─────────────────────────────────────────────────── */
+function peindrePropositions(d) {
+  const bloc = $('bloc-prop');
+  if (!d || !d.ok) {
+    dire(d?.erreur || 'La recherche a échoué.', 'err');
+    bloc.hidden = true;
+    return;
+  }
+
+  const res = d.resultats || [];
+  const boite = $('choix');
+  boite.innerHTML = '';
+  $('prop-source').textContent = d.source === 'demonstration' ? 'aperçu' : '';
+
+  if (!res.length) {
+    dire("Je n'ai rien trouvé pour cette ambiance. Essaie un genre, une époque ou un artiste.", 'info');
+    bloc.hidden = true;
+    return;
+  }
+
+  $('prop-titre').textContent = res.length === 1 ? 'Une proposition' : 'Choisis';
+
+  res.forEach((t, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.animation = `entre 220ms var(--ease) ${i * 45}ms backwards`;
+    b.innerHTML =
+      `<img class="pochette" alt="" loading="lazy" src="${echapper(t.pochette || '')}">` +
+      `<span class="infos"><span class="t">${echapper(t.titre)}</span>` +
+      `<span class="a">${echapper(t.artiste)}</span></span>` +
+      `<span class="plus">+</span>`;
+    b.addEventListener('click', () => valider(t, b));
+    boite.appendChild(b);
+  });
+
+  bloc.hidden = false;
+  bloc.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/* ── les actions ──────────────────────────────────────────────────────── */
+async function valider(t, bouton) {
+  const prenom = $('prenom').value.trim();
+  if (!prenom) {
+    dire("Dis-moi ton prénom d'abord, pour qu'on sache qui a demandé.", 'err');
+    $('prenom').focus();
+    return;
+  }
+
+  bouton.disabled = true;
+  const d = await APPEL.ajouter(t, prenom, memoire.jeton());
+  bouton.disabled = false;
+
+  if (d.ok) {
+    dire(`« ${t.titre} » est ajouté — position ${d.position} dans la file.`, 'ok');
+    $('bloc-prop').hidden = true;
+    $('ambiance').value = '';
+    rafraichir();
+  } else {
+    dire(d.erreur || "L'ajout a échoué.", 'err');
+  }
+}
+
+async function proposer() {
+  const ambiance = $('ambiance').value.trim();
+  const prenom = $('prenom').value.trim();
+
+  if (!prenom) {
+    dire("Ton prénom d'abord — c'est pour savoir qui a demandé.", 'err');
+    $('prenom').focus();
+    return;
+  }
+  if (!ambiance) {
+    dire('Dis-moi ce que tu veux écouter, même en deux mots.', 'err');
+    $('ambiance').focus();
+    return;
+  }
+
+  memoire.ecrire({ prenom });
+
+  const btn = $('envoyer');
+  btn.disabled = true;
+  btn.textContent = 'Recherche…';
+  $('choix').innerHTML =
+    '<div class="squelette"></div><div class="squelette"></div><div class="squelette"></div>';
+  $('bloc-prop').hidden = false;
+  $('prop-titre').textContent = 'Un instant';
+  $('prop-source').textContent = '';
+
+  try {
+    peindrePropositions(await APPEL.propositions(ambiance, prenom, memoire.jeton()));
+  } catch (e) {
+    dire('Impossible de joindre la file. Réessaie dans un instant.', 'err');
+    $('bloc-prop').hidden = true;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Proposer des chansons';
+  }
+}
+
+/* ── le rafraichissement periodique ───────────────────────────────────────
+   ★ 5 s : assez vif pour qu'un invite voie sa demande apparaitre, assez
+     lent pour ne pas vider la batterie ni taper dans le quota. */
+async function rafraichir() {
+  try { peindreEtat(await APPEL.etat()); } catch { /* on retentera */ }
+}
+
+/* ── l'amorcage ───────────────────────────────────────────────────────── */
+(function amorcer() {
+  const m = memoire.lire();
+  if (m.prenom) {
+    $('prenom').value = m.prenom;
+    $('bloc-prenom').hidden = true;      // ★ deja connu : on ne redemande pas
+  }
+
+  $('prenom').addEventListener('change', () => {
+    const v = $('prenom').value.trim();
+    if (v) memoire.ecrire({ prenom: v });
+  });
+
+  $('envoyer').addEventListener('click', proposer);
+  $('ambiance').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); proposer(); }
+  });
+
+  rafraichir();
+  setInterval(rafraichir, 5000);
+})();
+</script>
 </body>
 </html>
